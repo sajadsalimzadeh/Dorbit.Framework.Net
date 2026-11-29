@@ -25,7 +25,7 @@ public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions)
         _apiKey = value;
     }
 
-    public async Task<string> ChatAsync(string message, string system = null)
+    public async Task<string> ChatAsync(string message, string system = null, OpenAiChatCompletionResponseFormat responseFormat = null)
     {
         if (string.IsNullOrWhiteSpace(_apiKey))
             throw new OperationException(FrameworkErrors.ServiceResultNullOrEmpty);
@@ -42,7 +42,8 @@ public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions)
         return await CompleteAsync(new OpenAiChatCompletionRequest
         {
             Model = configOpenAiOptions.Value.Model,
-            Messages = messages
+            Messages = messages,
+            ResponseFormat = responseFormat
         });
     }
 

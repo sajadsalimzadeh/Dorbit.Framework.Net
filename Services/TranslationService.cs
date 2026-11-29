@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Dorbit.Framework.Attributes;
 using Dorbit.Framework.Configs;
+using Dorbit.Framework.Contracts.OpenAi;
 using Dorbit.Framework.Entities;
 using Dorbit.Framework.Extensions;
 using Dorbit.Framework.Repositories;
@@ -68,7 +69,12 @@ public class TranslationService(TranslationRepository translationRepository, IOp
 
     public async Task<Dictionary<string, string>> TranslateByOpenAiAsync(Dictionary<string, string> dict, string language)
     {
-        var result = await openAiService.ChatAsync($"translate json below to '{language} and return json in correct format.just translate value and not change keys':\n\n{JsonSerializer.Serialize(dict, JsonSerializerOptions.Web)}");
+        var result = await openAiService.ChatAsync(
+            $"translate json below to '{language} and return json in correct format.just translate value and not change keys':\n\n{JsonSerializer.Serialize(dict, JsonSerializerOptions.Web)}", null,
+            new OpenAiChatCompletionResponseFormat()
+            {
+                Type = "json_object"
+            });
         return JsonSerializer.Deserialize<Dictionary<string, string>>(result, JsonSerializerOptions.Web);
     }
 
