@@ -1,5 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Text.Json;
+using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Dorbit.Framework.Contracts.Results;
 using Dorbit.Framework.Entities;
@@ -37,9 +39,12 @@ public class SettingsController(SettingService settingService) : BaseController
         return settingService.Get(key).ToQueryResult();
     }
 
-    [HttpPost, Auth("Setting")]
+    [HttpPost, Auth]
     public async Task<CommandResult> SaveAsync([FromBody] Dictionary<string, JsonElement> dict)
     {
+        if (!Identity.IsFullAccess && !Identity.DeepAccessibility.Any(x => x.StartsWith("Setting", StringComparison.OrdinalIgnoreCase)))
+            throw new UnauthorizedAccessException();
+
         foreach (var key in dict.Keys)
         {
             dict[key] = settingService.ApplyAuthentication(key, dict[key.ToLower()], Identity, true);

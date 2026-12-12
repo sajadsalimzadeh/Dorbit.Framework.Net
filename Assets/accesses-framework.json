@@ -1,4 +1,27 @@
-﻿[
+[
+  {
+    "Name": "Panel",
+    "Children": [
+      {
+        "Name": "Panel-Administration",
+        "Children": [
+          {
+            "Name": "Panel-Administration-Settings",
+            "Children": [
+              {
+                "Name": "Panel-Administration-Settings-View",
+                "Children": [
+                  {
+                    "Name": "Setting-View"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
   {
     "Name": "Framework",
     "Children": [
@@ -17,7 +40,15 @@
         ]
       },
       {
-        "Name": "Setting"
+        "Name": "Setting",
+        "Children": [
+          {
+            "Name": "Setting-View"
+          },
+          {
+            "Name": "Setting-Save"
+          }
+        ]
       },
       {
         "Name": "Job"
