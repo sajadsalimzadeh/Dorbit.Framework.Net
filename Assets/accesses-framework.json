@@ -1,5 +1,9 @@
 [
   {
+    "Name": "Roles",
+    "Description": "نقش‌های آماده"
+  },
+  {
     "Name": "Panel",
     "Children": [
       {
@@ -12,15 +16,20 @@
                 "Name": "Panel-Administration-Settings-View",
                 "Children": [
                   {
-                    "Name": "Setting-View"
+                    "Name": "Setting-View",
+                    "Description": "مشاهده تنظیمات"
                   }
-                ]
+                ],
+                "Description": "مشاهده تنظیمات (راهبری سیستم)"
               }
-            ]
+            ],
+            "Description": "تنظیمات (راهبری سیستم)"
           }
-        ]
+        ],
+        "Description": "راهبری سیستم"
       }
-    ]
+    ],
+    "Description": "دسترسی‌های پنل"
   },
   {
     "Name": "Framework",
@@ -29,50 +38,65 @@
         "Name": "File",
         "Children": [
           {
-            "Name": "File-Bulk"
+            "Name": "File-Bulk",
+            "Description": "بارگذاری گروهی فایل‌ها"
           },
           {
-            "Name": "File-View"
+            "Name": "File-View",
+            "Description": "مشاهده فایل‌ها"
           },
           {
-            "Name": "File-Save"
+            "Name": "File-Save",
+            "Description": "ثبت و ویرایش فایل‌ها"
           }
-        ]
+        ],
+        "Description": "فایل‌ها"
       },
       {
         "Name": "Setting",
         "Children": [
           {
-            "Name": "Setting-View"
+            "Name": "Setting-View",
+            "Description": "مشاهده تنظیمات"
           },
           {
-            "Name": "Setting-Save"
+            "Name": "Setting-Save",
+            "Description": "ثبت و ویرایش تنظیمات"
           }
-        ]
+        ],
+        "Description": "تنظیمات"
       },
       {
-        "Name": "Job"
+        "Name": "Job",
+        "Description": "کارهای پس‌زمینه"
       },
       {
-        "Name": "System-MemoryCache"
+        "Name": "System-MemoryCache",
+        "Description": "پاک کردن حافظهٔ موقت سامانه"
       },
       {
         "Name": "Message",
         "Children": [
           {
-            "Name": "Message-Sms"
+            "Name": "Message-Sms",
+            "Description": "ارسال پیامک"
           },
           {
-            "Name": "Message-Email"
+            "Name": "Message-Email",
+            "Description": "ارسال رایانامه"
           },
           {
-            "Name": "Message-Notification"
+            "Name": "Message-Notification",
+            "Description": "ارسال اعلان"
           }
-        ]
+        ],
+        "Description": "پیام‌ها"
       }
-    ]
+    ],
+    "Description": "امکانات مشترک"
   },
   {
-    "Name": "Developer"
+    "Name": "Developer",
+    "Description": "ابزار توسعه"
   }
 ]
