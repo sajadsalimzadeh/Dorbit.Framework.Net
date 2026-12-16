@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Linq;
 using System.Reflection;
 using Dorbit.Framework.Attributes;
@@ -13,7 +14,7 @@ namespace Dorbit.Framework.Extensions;
 
 public static class ServiceCollectionExtensions
 {
-    private static IMvcBuilder _mvcBuilder;
+    private static readonly ConditionalWeakTable<IServiceCollection, IMvcBuilder> MvcBuilders = new();
 
     private class Descriptor
     {
@@ -25,21 +26,16 @@ public static class ServiceCollectionExtensions
     {
         var allAssemblies = AppDomain.CurrentDomain.GetAssemblies(prefixes);
         var descriptors = new List<Descriptor>();
+        var interfaceCache = new Dictionary<Type, Type[]>();
         foreach (var assembly in allAssemblies)
         {
             services.AddControllers(assembly);
-            try
+            foreach (var serviceType in GetLoadableTypes(assembly))
             {
-                foreach (var serviceType in assembly.GetTypes())
-                {
-                    var registerAttr = serviceType.GetCustomAttribute<ServiceRegisterAttribute>();
-                    if (registerAttr is null) continue;
-                    services.RegisterServicesByAttribute(serviceType, serviceType, registerAttr, descriptors, registerAttr.RecursiveLevelCount);
-                }
-            }
-            catch
-            {
-                // ignored
+                var registerAttr = serviceType.GetCustomAttribute<ServiceRegisterAttribute>();
+                if (registerAttr is null) continue;
+                services.RegisterServicesByAttribute(serviceType, serviceType, registerAttr, descriptors,
+                    registerAttr.RecursiveLevelCount, interfaceCache);
             }
         }
 
@@ -49,24 +45,38 @@ public static class ServiceCollectionExtensions
         }
     }
 
-    private static IEnumerable<Type> GetInterfacesDirect(this Type type)
+    private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
     {
-        var allInterfaces = new List<Type>();
-        var childInterfaces = new List<Type>();
-
-        foreach (var item in type.GetInterfaces())
+        try
         {
-            allInterfaces.Add(item);
-            childInterfaces.AddRange(item.GetInterfaces());
+            return assembly.GetTypes();
         }
+        catch (ReflectionTypeLoadException exception)
+        {
+            return exception.Types.OfType<Type>();
+        }
+    }
 
-        return allInterfaces.Except(childInterfaces).ToArray();
+    private static Type[] GetInterfacesDirect(Type type, Dictionary<Type, Type[]> cache)
+    {
+        if (cache.TryGetValue(type, out var cached))
+            return cached;
+
+        var interfaces = type.GetInterfaces();
+        if (interfaces.Length <= 1)
+            return cache[type] = interfaces;
+
+        var inherited = new HashSet<Type>();
+        foreach (var item in interfaces)
+            inherited.UnionWith(item.GetInterfaces());
+
+        return cache[type] = interfaces.Where(item => !inherited.Contains(item)).ToArray();
     }
 
     private static void RegisterServicesByAttribute(this IServiceCollection services,
         Type serviceType, Type implementationType,
         ServiceRegisterAttribute registerAttr,
-        List<Descriptor> descriptors, int level)
+        List<Descriptor> descriptors, int level, Dictionary<Type, Type[]> interfaceCache)
     {
         if (serviceType.IsInterface)
         {
@@ -87,9 +97,9 @@ public static class ServiceCollectionExtensions
 
         if (registerAttr.Recursive && level >= 0)
         {
-            foreach (var type in serviceType.GetInterfacesDirect())
+            foreach (var type in GetInterfacesDirect(serviceType, interfaceCache))
             {
-                services.RegisterServicesByAttribute(type, implementationType, registerAttr, descriptors, level - 1);
+                services.RegisterServicesByAttribute(type, implementationType, registerAttr, descriptors, level - 1, interfaceCache);
             }
         }
     }
@@ -116,14 +126,15 @@ public static class ServiceCollectionExtensions
 
     public static IMvcBuilder AddControllers(this IServiceCollection services, Assembly assembly)
     {
-        if (_mvcBuilder is null)
+        var mvcBuilder = MvcBuilders.GetValue(services, collection =>
         {
-            _mvcBuilder = services.AddControllers();
-            services.TryAddSingleton(_mvcBuilder);
-        }
+            var builder = collection.AddControllers();
+            collection.TryAddSingleton(builder);
+            return builder;
+        });
 
-        _mvcBuilder.AddApplicationPart(assembly);
-        return _mvcBuilder;
+        mvcBuilder.AddApplicationPart(assembly);
+        return mvcBuilder;
     }
 
     public static IMvcBuilder AddControllers<T>(this IServiceCollection services)

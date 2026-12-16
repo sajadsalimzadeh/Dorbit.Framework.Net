@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Dorbit.Framework.Hosts;
 
-[ServiceSingletone]
+[ServiceSingleton]
 public class MessageProviderQueueHost(IServiceProvider serviceProvider) : BaseHostInterval(serviceProvider)
 {
     protected override TimeSpan Interval { get; } = TimeSpan.FromSeconds(10);

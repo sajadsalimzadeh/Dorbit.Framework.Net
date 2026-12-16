@@ -15,7 +15,7 @@ using Newtonsoft.Json;
 
 namespace Dorbit.Framework.Services;
 
-[ServiceSingletone]
+[ServiceSingleton]
 public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions)
 {
     private string _apiKey = configOpenAiOptions.Value?.ApiKey?.GetDecryptedValue();

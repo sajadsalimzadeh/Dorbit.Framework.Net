@@ -15,20 +15,18 @@ namespace Dorbit.Framework.Extensions;
 
 public static class EntityExtensions
 {
+    private static readonly ConcurrentDictionary<string, int> SequenceCounter = [];
     private static readonly ConcurrentDictionary<Type, List<PropertyInfo>> AllReadonlyProperties = new();
 
-    public static TEntity IncludeAudit<TEntity>(this TEntity entity, LogAction action, IUserDto user) where TEntity : IAuditHistory
+    public static TEntity IncludeAudit<TEntity>(this TEntity entity, LogAction action, IUserDto user) where TEntity : IAuditLog
     {
-        if (user is not null)
+        entity.Audits ??= [];
+        entity.Audits.Add(new AuditLog()
         {
-            entity.Audits ??= [];
-            entity.Audits.Add(new Audit()
-            {
-                UserId = user.GetId(),
-                Action = action,
-                Time = DateTime.UtcNow,
-            });
-        }
+            UserId = user?.GetId(),
+            Action = action,
+            Time = DateTime.UtcNow,
+        });
 
         return entity;
     }
@@ -42,7 +40,6 @@ public static class EntityExtensions
 
     public static TEntity IncludeCreationAudit<TEntity>(this TEntity entity, IUserDto user) where TEntity : ICreationAudit
     {
-        entity.IncludeCreationTime();
         entity.CreatorId = user?.GetId().ToString();
         entity.CreatorName = user?.GetUsername();
         return entity;
@@ -56,7 +53,6 @@ public static class EntityExtensions
 
     public static TEntity IncludeModificationAudit<TEntity>(this TEntity entity, IUserDto user) where TEntity : IModificationAudit
     {
-        entity.IncludeModificationTime();
         entity.ModifierId = user?.GetId().ToString();
         entity.ModifierName = user?.GetUsername();
         return entity;
@@ -70,7 +66,6 @@ public static class EntityExtensions
 
     public static TEntity IncludeDeletionAudit<TEntity>(this TEntity entity, IUserDto user) where TEntity : IDeletionAudit
     {
-        entity.IncludeDeletionTime();
         entity.DeleterId = user?.GetId().ToString();
         entity.DeleterName = user?.GetUsername();
         return entity;
@@ -79,21 +74,21 @@ public static class EntityExtensions
     public static TEntity IncludeCreationAudit<TEntity, TKey>(this TEntity entity, IUserDto user) where TEntity : IEntity<TKey>
     {
         if (entity is ICreationAudit creationAudit) creationAudit.IncludeCreationAudit(user);
-        else if (entity is ICreationTime creationTime) creationTime.IncludeCreationTime();
+        if (entity is ICreationTime creationTime) creationTime.IncludeCreationTime();
         return entity;
     }
 
     public static TEntity IncludeModificationAudit<TEntity, TKey>(this TEntity entity, IUserDto user) where TEntity : IEntity<TKey>
     {
         if (entity is IModificationAudit modificationAudit) modificationAudit.IncludeModificationAudit(user);
-        else if (entity is IModificationTime modificationTime) modificationTime.IncludeModificationTime();
+        if (entity is IModificationTime modificationTime) modificationTime.IncludeModificationTime();
         return entity;
     }
 
     public static TEntity IncludeDeletionAudit<TEntity, TKey>(this TEntity entity, IUserDto user) where TEntity : IEntity<TKey>
     {
         if (entity is IDeletionAudit deletionAudit) deletionAudit.IncludeDeletionAudit(user);
-        else if (entity is IDeletionTime deletionTime) deletionTime.IncludeDeletionTime();
+        if (entity is IDeletionTime deletionTime) deletionTime.IncludeDeletionTime();
         return entity;
     }
 
@@ -120,15 +115,17 @@ public static class EntityExtensions
         return entity;
     }
 
-    public static TEntity IncludeChangeLogs<TEntity>(this TEntity entity, TEntity oldEntity = default) where TEntity : IChangeLog
+    public static TEntity IncludeChangeLogs<TEntity>(this TEntity entity, TEntity oldEntity = null, IUserDto user = null) where TEntity : class, IChangeLog
     {
         entity.ChangeLogs ??= new List<ChangeLogDto>();
         var properties = entity.GetType().GetProperties();
+        var userId = user?.GetId();
         foreach (var propertyInfo in properties.Where(x => x.GetCustomAttribute<ChangeLogAttribute>() is not null))
         {
             entity.ChangeLogs.Add(new ChangeLogDto()
             {
                 Timestamp = DateTime.UtcNow,
+                UserId = userId,
                 Property = propertyInfo.Name,
                 OldValue = (oldEntity is null ? null : propertyInfo.GetValue(oldEntity)?.ToString()),
                 NewValue = propertyInfo.GetValue(entity)?.ToString(),
@@ -138,34 +135,31 @@ public static class EntityExtensions
         return entity;
     }
 
-    public static TEntity IncludeChangeLogs<TEntity, TKey>(this TEntity entity, TEntity oldEntity = default) where TEntity : IChangeLog
+    public static TEntity IncludeChangeLogs<TEntity, TKey>(this TEntity entity, TEntity oldEntity = null, IUserDto user = null) where TEntity : class, IChangeLog
     {
-        entity.IncludeChangeLogs(oldEntity);
-        return entity;
-    }
-
-    public static TEntity GenerateHistoricalId<TEntity, TKey>(this TEntity entity) where TEntity : IEntity<TKey>
-    {
-        if (entity is IHistorical historical)
-        {
-            historical.IsHistorical = false;
-            historical.HistoryId = Guid.NewGuid();
-        }
-
-        return entity;
-    }
-
-    public static TEntity IncludeVersionAudit<TEntity, TKey>(this TEntity entity) where TEntity : IEntity<TKey>
-    {
-        if (entity is IVersionAudit versionAudit)
-        {
-            versionAudit.Version++;
-        }
-
+        entity.IncludeChangeLogs(oldEntity, user);
         return entity;
     }
 
     public static TEntity GenerateKey<TEntity, TKey>(this TEntity entity) where TEntity : IEntity<TKey>
+    {
+        if (entity is IEntity<Guid> guidEntity)
+        {
+            guidEntity.Id = Guid.NewGuid();
+        }
+        else if (entity is IEntity<int> intEntity)
+        {
+            intEntity.Id = 0;
+        }
+        else if (entity is IEntity<long> longEntity)
+        {
+            longEntity.Id = 0;
+        }
+
+        return entity;
+    }
+
+    public static TEntity GenerateKeyIfEmpty<TEntity, TKey>(this TEntity entity) where TEntity : IEntity<TKey>
     {
         if (entity is IEntity<Guid> guidEntity)
         {
@@ -174,11 +168,29 @@ public static class EntityExtensions
 
         return entity;
     }
+    
+    public static void GenerateInMemorySequences<TEntity, TKey>(this TEntity entity, DatabaseProviderType providerType) where TEntity : IEntity<TKey>
+    {
+        if (providerType != DatabaseProviderType.InMemory)
+            return;
+
+        var type = typeof(TEntity);
+        foreach (var property in type.GetProperties())
+        {
+            var sequenceAttribute = property.GetCustomAttribute<SequenceAttribute>();
+            if (sequenceAttribute is null) continue;
+
+            var key = $"{sequenceAttribute.Schema}.{sequenceAttribute.Name}";
+            var counter = SequenceCounter.AddOrUpdate(key, _ => sequenceAttribute.StartAt, (_, current) => checked(current + sequenceAttribute.IncrementsBy));
+            SequenceCounter[key] = counter;
+            property.SetValue(entity, counter);
+        }
+    }
 
     public static TEntity ValidateCreation<TEntity, TKey>(this TEntity entity) where TEntity : IEntity<TKey>
     {
         var e = new ModelValidationException();
-        if (entity is IValidate validator) validator.Validate(e);
+        if (entity is IEntityValidation validator) validator.Validate(e);
         if (entity is ICreationValidate creationValidator) creationValidator.ValidateOnCreate(e);
         e.ThrowIfHasError();
         return entity;
@@ -187,7 +199,7 @@ public static class EntityExtensions
     public static TEntity ValidateModification<TEntity, TKey>(this TEntity entity) where TEntity : IEntity<TKey>
     {
         var e = new ModelValidationException();
-        if (entity is IValidate validator) validator.Validate(e);
+        if (entity is IEntityValidation validator) validator.Validate(e);
         if (entity is IModificationValidate modificationValidator) modificationValidator.ValidateOnModify(e);
         e.ThrowIfHasError();
         return entity;
@@ -196,7 +208,7 @@ public static class EntityExtensions
     public static TEntity ValidateDeletion<TEntity, TKey>(this TEntity entity) where TEntity : IEntity<TKey>
     {
         var e = new ModelValidationException();
-        if (entity is IValidate validator) validator.Validate(e);
+        if (entity is IEntityValidation validator) validator.Validate(e);
         if (entity is IDeletionValidate deletionValidator) deletionValidator.ValidateOnDelete(e);
         e.ThrowIfHasError();
         return entity;

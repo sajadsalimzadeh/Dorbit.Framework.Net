@@ -1,7 +1,6 @@
 using System;
-using Dorbit.Framework.Entities.Abstractions;
 
-namespace Dorbit.Framework.Entities;
+namespace Dorbit.Framework.Entities.Abstractions;
 
 public abstract class Entity<TKey> : IEntity<TKey>
 {

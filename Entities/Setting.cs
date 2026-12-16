@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using Dorbit.Framework.Attributes;
 using Dorbit.Framework.Contracts.Abstractions;
+using Dorbit.Framework.Entities.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dorbit.Framework.Entities;

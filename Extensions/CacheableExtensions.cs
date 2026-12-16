@@ -15,7 +15,7 @@ public static class CacheableExtensions
     {
         key = $"{nameof(WithCacheAsync)}-{typeof(T).Name}-{typeof(Tr).Name}-{key}";
 
-        if (App.MemoryCache.TryGetValue(key, out Tr result))
+        if (Framework.MemoryCache.TryGetValue(key, out Tr result))
             return result;
 
         var semaphore = Monitors.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
@@ -23,12 +23,12 @@ public static class CacheableExtensions
 
         try
         {
-            if (App.MemoryCache.TryGetValue(key, out result))
+            if (Framework.MemoryCache.TryGetValue(key, out result))
                 return result;
 
             result = await action(obj);
 
-            App.MemoryCache.Set(key, result, duration);
+            Framework.MemoryCache.Set(key, result, duration);
 
             return result;
         }

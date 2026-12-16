@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Dorbit.Framework.Hosts;
 
-[ServiceSingletone]
+[ServiceSingleton]
 public class TranslationLoadHost(IServiceProvider serviceProvider, bool isConcurrent = false) : BaseHost(serviceProvider, isConcurrent)
 {
     protected override Task InvokeAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)

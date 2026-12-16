@@ -16,9 +16,9 @@ public class FrameworkDbContext(DbContextOptions<FrameworkDbContext> options, IS
         modelBuilder.HasDefaultSchema("framework");
     }
 
-    public DbSet<ChangeLog> Logs { get; set; }
     public DbSet<Setting> Settings { get; set; }
     public DbSet<Message> Messages { get; set; }
     public DbSet<Attachment> Attachments { get; set; }
+    public DbSet<Storage> Storages { get; set; }
     public DbSet<Translation> Translations { get; set; }
 }

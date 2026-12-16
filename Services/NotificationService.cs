@@ -17,7 +17,7 @@ using WebPush;
 
 namespace Dorbit.Framework.Services;
 
-[ServiceSingletone]
+[ServiceSingleton]
 public class NotificationService(IOptions<ConfigWebPush> configWebPushOptions, ILogger logger)
 {
     private readonly ConcurrentQueue<NotificationStoreItem> _storeItems = new();

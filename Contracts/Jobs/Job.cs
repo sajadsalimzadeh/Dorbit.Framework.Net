@@ -122,7 +122,7 @@ public class Job
     private async Task RunAsync()
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(
-            _cancellationTokenSource.Token, _jobService?.StoppingToken ?? App.StoppingToken);
+            _cancellationTokenSource.Token, _jobService?.StoppingToken ?? Framework.StoppingToken);
         _executionToken = linked.Token;
         try
         {

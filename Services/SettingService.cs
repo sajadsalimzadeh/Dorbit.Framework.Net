@@ -134,7 +134,7 @@ public class SettingService(SettingRepository settingRepository)
 
     private static void Validate(object value)
     {
-        if (value is not IValidate validator) return;
+        if (value is not IEntityValidation validator) return;
         var error = new ModelValidationException();
         validator.Validate(error);
         error.ThrowIfHasError();

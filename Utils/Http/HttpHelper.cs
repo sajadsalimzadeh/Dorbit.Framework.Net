@@ -178,7 +178,7 @@ public class HttpHelper : IDisposable
                 request.Headers.Add(item.Key, item.Value);
             }
 
-            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, CancellationToken, App.StoppingToken);
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, CancellationToken, Framework.StoppingToken);
             response = await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linkedCancellation.Token);
             switch (response.StatusCode)
             {
@@ -260,13 +260,13 @@ public class HttpHelper : IDisposable
     public async Task<HttpModel<T>> SendAsyncWithCache<T>(HttpHelperRequest helperRequest, string key, TimeSpan timeout,
         CancellationToken cancellationToken = default)
     {
-        if (!App.MemoryCache.TryGetValue(key, out HttpModel<T> value))
+        if (!Framework.MemoryCache.TryGetValue(key, out HttpModel<T> value))
         {
             var request = CreateRequest(helperRequest);
             value = await SendAsync<T>(request, cancellationToken);
             if (value.Response.IsSuccessStatusCode)
             {
-                App.MemoryCache.Set(key, value, timeout);
+                Framework.MemoryCache.Set(key, value, timeout);
             }
         }
 

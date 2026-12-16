@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Dorbit.Framework.Contracts.Databases;
 using Dorbit.Framework.Entities.Abstractions;
 
 namespace Dorbit.Framework.Repositories.Abstractions;
@@ -12,7 +13,7 @@ public interface IWriterRepository<TEntity, TKey> : IReaderRepository<TEntity, T
     Task<TEntity> InsertAsync(TEntity entity, CancellationToken cancellationToken = default);
     Task BulkInsertAsync(List<TEntity> entities, CancellationToken cancellationToken = default);
     
-    Task<TEntity> UpdateAsync(TEntity entity, CancellationToken cancellationToken = default);
+    Task<TEntity> UpdateAsync(TEntity entity, DatabaseUpdateOptions<TEntity> databaseUpdateOptions = null, CancellationToken cancellationToken = default);
     Task BulkUpdateAsync(List<TEntity> entities, CancellationToken cancellationToken = default);
     
     Task<TEntity> DeleteAsync(TEntity entity, CancellationToken cancellationToken = default);

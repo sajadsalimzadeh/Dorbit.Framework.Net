@@ -1,9 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Reflection;
 using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,9 +18,10 @@ using Dorbit.Framework.Extensions;
 using Dorbit.Framework.Middlewares;
 using Dorbit.Framework.Services;
 using Dorbit.Framework.Services.Abstractions;
-using Dorbit.Framework.Services.AppSecurities;
+using LettuceEncrypt;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -37,24 +37,41 @@ using Serilog;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using Swashbuckle.AspNetCore.SwaggerUI;
 using IStartup = Dorbit.Framework.Services.Abstractions.IStartup;
+using LettuceEncryptKestrelHttpsOptionsExtensions = Microsoft.AspNetCore.Hosting.LettuceEncryptKestrelHttpsOptionsExtensions;
+using ListenOptionsHttpsExtensions = Microsoft.AspNetCore.Hosting.ListenOptionsHttpsExtensions;
+using WebHostBuilderKestrelExtensions = Microsoft.AspNetCore.Hosting.WebHostBuilderKestrelExtensions;
 
-namespace Dorbit.Framework.Installers;
+namespace Dorbit.Framework;
 
-public static class FrameworkInstaller
+public static class Framework
 {
-    private static Configs _configs;
+    public static bool InMemory { get; private set; }
+    public static Thread MainThread { get; private set; }
+    public static IHostApplicationLifetime HostApplicationLifetime { get; private set; }
+    public static IServiceProvider ServiceProvider { get; private set; }
+    public static IModule Current { get; internal set; }
+    public static IMemoryCache MemoryCache { get; private set; }
+    public static IMapper Mapper { get; private set; }
+
+    public static CancellationToken StoppingToken => HostApplicationLifetime.ApplicationStopping;
+
+    private static List<ConfigSwaggerDoc> _swaggerConfigs;
 
     public static IServiceCollection AddDorbitFramework<T>(this IServiceCollection services, Configs configs)
     {
-        _configs = configs;
+        MainThread = Thread.CurrentThread;
 
-        _configs.SwaggerConfigs.Insert(0, new ConfigSwaggerDoc("all", "All"));
-        _configs.SwaggerConfigs.Add(new ConfigSwaggerDoc("framework", "Framework"));
+        configs.SwaggerConfigs.Insert(0, new ConfigSwaggerDoc("all", "All"));
+        configs.SwaggerConfigs.Add(new ConfigSwaggerDoc("framework", "Framework"));
+
+        if (!configs.Namespaces.Contains("Dorbit"))
+        {
+            configs.Namespaces.Add("Dorbit");
+        }
 
         var wwwrootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot");
         if (!Directory.Exists(wwwrootPath)) Directory.CreateDirectory(wwwrootPath);
 
-        App.MainThread = Thread.CurrentThread;
 
         Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 
@@ -75,11 +92,14 @@ public static class FrameworkInstaller
         services.AddDistributedMemoryCache();
         services.AddSerilog();
         services.AddRazorPages();
+
         services.AddSwaggerGen(options =>
         {
             options.EnableAnnotations();
             options.CustomSchemaIds(type => type.FullName);
             options.ResolveConflictingActions(apiDescriptions => apiDescriptions.First());
+
+            _swaggerConfigs = configs.SwaggerConfigs;
             foreach (var swagger in configs.SwaggerConfigs)
             {
                 options.SwaggerDoc(swagger.Name, new OpenApiInfo()
@@ -96,7 +116,7 @@ public static class FrameworkInstaller
                 if (!apiDesc.TryGetMethodInfo(out var methodInfo)) return false;
                 if (methodInfo.ReflectedType?.Namespace is null) return false;
 
-                var swaggerConfigs = _configs.SwaggerConfigs.Where(x => x.Name == docName).ToList();
+                var swaggerConfigs = configs.SwaggerConfigs.Where(x => x.Name == docName).ToList();
 
                 if (swaggerConfigs.Any(x =>
                         x.PrefixNamespace != null && methodInfo.ReflectedType.Namespace.StartsWith(x.PrefixNamespace)))
@@ -127,12 +147,6 @@ public static class FrameworkInstaller
 
         services.Configure<BrotliCompressionProviderOptions>(options => { options.Level = CompressionLevel.Fastest; });
         services.Configure<GzipCompressionProviderOptions>(options => { options.Level = CompressionLevel.Fastest; });
-
-        if (!configs.Namespaces.Contains("Dorbit"))
-        {
-            configs.Namespaces.Add("Dorbit");
-        }
-
         services.Configure<ForwardedHeadersOptions>(options => { options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto; });
 
         services.AddCors(options =>
@@ -161,7 +175,7 @@ public static class FrameworkInstaller
 
         services.AddAutoMapper(cfg =>
         {
-            cfg.AddMaps(typeof(FrameworkInstaller).Assembly);
+            cfg.AddMaps(typeof(Framework).Assembly);
             if (!string.IsNullOrWhiteSpace(configs.AutoMapperLicenseKey))
                 cfg.LicenseKey = configs.AutoMapperLicenseKey;
         });
@@ -198,14 +212,12 @@ public static class FrameworkInstaller
                 metrics.AddOtlpExporter();
             });
 
-        var frameworkDbContextConfiguration =
-            configs.DbContextConfiguration ?? (builder => builder.UseInMemoryDatabase("Framework"));
+        var frameworkDbContextConfiguration = configs.DbContextConfiguration ?? (builder => builder.UseInMemoryDatabase("Framework"));
         services.AddDbContextPool<FrameworkDbContext>(frameworkDbContextConfiguration);
 
         configs.ConfigProject?.Configure(services);
         configs.ConfigFile?.Configure(services);
         configs.ConfigMessageProviders?.Configure(services);
-        configs.ConfigLogRequest?.Configure(services);
         configs.ConfigCaptcha?.Configure(services);
         configs.ConfigGeo?.Configure(services);
         configs.ConfigOpenAi?.Configure(services);
@@ -216,29 +228,37 @@ public static class FrameworkInstaller
         configs.ConfigTranslation.Configure(services);
         configs.ConfigOpenWeather.Configure(services);
 
-        if (configs.ConfigSecurity is not null)
-        {
-            configs.ConfigSecurity.Configure(services);
-
-            var securityAssembly = configs.ConfigSecurity.Configuration["Assembly"];
-            if (!string.IsNullOrEmpty(securityAssembly))
-            {
-                var fileName = Path.GetFileName(securityAssembly);
-                if (!fileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException(
-                        "Security assembly must be a .dll in the application directory.");
-
-                var baseDir = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
-                var path = Path.GetFullPath(Path.Combine(baseDir, fileName));
-                if (!path.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Security assembly path is outside the application directory.");
-
-                var assembly = Assembly.LoadFile(path);
-                App.Security = new AppSecurityExternal(assembly);
-            }
-        }
-
         return services;
+    }
+
+    public class Configs(IConfiguration configuration)
+    {
+        public string AutoMapperLicenseKey { get; init; } = configuration["AutoMapper:LicenseKey"];
+        public List<string> Namespaces { get; init; } = configuration.GetSection("Namespaces").Get<List<string>>();
+
+        public List<string> AllowedOrigins { get; set; } =
+            configuration.GetSection("AllowedOrigins").Get<List<string>>();
+
+        public IConfig<ConfigProject> ConfigProject { get; init; } = configuration.GetConfig<ConfigProject>("Project");
+        public IConfig<ConfigFile> ConfigFile { get; init; } = configuration.GetConfig<ConfigFile>("File");
+
+        public IConfig<ConfigMessageProviders> ConfigMessageProviders { get; init; } =
+            configuration.GetConfig<ConfigMessageProviders>("MessageProviders");
+
+        public IConfig<ConfigCaptcha> ConfigCaptcha { get; init; } = configuration.GetConfig<ConfigCaptcha>("Captcha");
+        public IConfig<ConfigGeo> ConfigGeo { get; init; } = configuration.GetConfig<ConfigGeo>("Geo");
+        public IConfig<ConfigOpenAi> ConfigOpenAi { get; set; } = configuration.GetConfig<ConfigOpenAi>("OpenAi");
+        public IConfig<ConfigWebPush> ConfigWebPush { get; set; } = configuration.GetConfig<ConfigWebPush>("WebPush");
+        public IConfig<ConfigJira> ConfigJira { get; set; } = configuration.GetConfig<ConfigJira>("Jira");
+        public IConfig<ConfigIpFilter> ConfigIpFilter { get; set; } = configuration.GetConfig<ConfigIpFilter>("IpFilter");
+        public IConfig<ConfigIdentity> ConfigIdentity { get; init; } = configuration.GetConfig<ConfigIdentity>("Identity");
+        public IConfig<ConfigTranslation> ConfigTranslation { get; init; } = configuration.GetConfig<ConfigTranslation>("Translation");
+        public IConfig<ConfigOpenWeather> ConfigOpenWeather { get; init; } = configuration.GetConfig<ConfigOpenWeather>("OpenWeather");
+        public IConfig<ConfigOpenTelemetry> ConfigOpenTelemetry { get; set; } = configuration.GetConfig<ConfigOpenTelemetry>("OpenTelemetry");
+
+        public List<ConfigSwaggerDoc> SwaggerConfigs { get; set; } = new();
+
+        public Action<DbContextOptionsBuilder> DbContextConfiguration { get; init; }
     }
 
     private static bool IsAllowedOrigin(string origin, List<Regex> patterns)
@@ -273,44 +293,14 @@ public static class FrameworkInstaller
         return false;
     }
 
-    public class Configs(IConfiguration configuration)
+    public static WebApplication UseDorbitFramework(this WebApplication app)
     {
-        public string AutoMapperLicenseKey { get; init; } = configuration["AutoMapper:LicenseKey"];
-        public List<string> Namespaces { get; init; } = configuration.GetSection("Namespaces").Get<List<string>>();
-
-        public List<string> AllowedOrigins { get; set; } =
-            configuration.GetSection("AllowedOrigins").Get<List<string>>();
-
-        public IConfig<ConfigProject> ConfigProject { get; init; } = configuration.GetConfig<ConfigProject>("Project");
-        public IConfig<ConfigFile> ConfigFile { get; init; } = configuration.GetConfig<ConfigFile>("File");
-
-        public IConfig<ConfigMessageProviders> ConfigMessageProviders { get; init; } =
-            configuration.GetConfig<ConfigMessageProviders>("MessageProviders");
-
-        public IConfig<ConfigFrameworkSecurity> ConfigSecurity { get; init; } =
-            configuration.GetConfig<ConfigFrameworkSecurity>("Security");
-
-        public IConfig<ConfigLogRequest> ConfigLogRequest { get; init; } =
-            configuration.GetConfig<ConfigLogRequest>("LogRequest");
-
-        public IConfig<ConfigCaptcha> ConfigCaptcha { get; init; } = configuration.GetConfig<ConfigCaptcha>("Captcha");
-        public IConfig<ConfigGeo> ConfigGeo { get; init; } = configuration.GetConfig<ConfigGeo>("Geo");
-        public IConfig<ConfigOpenAi> ConfigOpenAi { get; set; } = configuration.GetConfig<ConfigOpenAi>("OpenAi");
-        public IConfig<ConfigWebPush> ConfigWebPush { get; set; } = configuration.GetConfig<ConfigWebPush>("WebPush");
-        public IConfig<ConfigJira> ConfigJira { get; set; } = configuration.GetConfig<ConfigJira>("Jira");
-        public IConfig<ConfigIpFilter> ConfigIpFilter { get; set; } = configuration.GetConfig<ConfigIpFilter>("IpFilter");
-        public IConfig<ConfigIdentity> ConfigIdentity { get; init; } = configuration.GetConfig<ConfigIdentity>("Identity");
-        public IConfig<ConfigTranslation> ConfigTranslation { get; init; } = configuration.GetConfig<ConfigTranslation>("Translation");
-        public IConfig<ConfigOpenWeather> ConfigOpenWeather { get; init; } = configuration.GetConfig<ConfigOpenWeather>("OpenWeather");
-        public IConfig<ConfigOpenTelemetry> ConfigOpenTelemetry { get; set; } = configuration.GetConfig<ConfigOpenTelemetry>("OpenTelemetry");
+        ServiceProvider = app.Services;
+        HostApplicationLifetime = ServiceProvider.GetService<IHostApplicationLifetime>();
+        Current = ServiceProvider.GetRequiredService<IModule>();
+        MemoryCache = ServiceProvider.GetRequiredService<IMemoryCache>();
+        Mapper = ServiceProvider.GetRequiredService<IMapper>();
         
-        public List<ConfigSwaggerDoc> SwaggerConfigs { get; set; } = new();
-
-        public Action<DbContextOptionsBuilder> DbContextConfiguration { get; init; }
-    }
-
-    public static WebApplication UseDorbit(this WebApplication app)
-    {
         var defaultFilesOptions = new DefaultFilesOptions();
         defaultFilesOptions.DefaultFileNames.Add("index.html");
         app.UseDefaultFiles(defaultFilesOptions);
@@ -323,9 +313,12 @@ public static class FrameworkInstaller
             o.EnableFilter();
             o.DocExpansion(DocExpansion.None);
 
-            foreach (var group in _configs.SwaggerConfigs)
+            if (_swaggerConfigs is not null)
             {
-                o.SwaggerEndpoint($"/swagger/{group.Name}/swagger.json", group.Title);
+                foreach (var group in _swaggerConfigs)
+                {
+                    o.SwaggerEndpoint($"/swagger/{group.Name}/swagger.json", group.Title);
+                }
             }
         });
 
@@ -337,78 +330,46 @@ public static class FrameworkInstaller
         app.UseMiddleware<CancellationTokenMiddleware>();
         app.UseResponseCaching();
         app.UseResponseCompression();
-
-        var appLifetime = app.Services.GetService<IHostApplicationLifetime>();
-        App.StoppingToken = appLifetime.ApplicationStopping;
-
+        
+        
         return app;
+    }
+
+    public static async Task PrepareDorbitFrameworkAsync(this WebApplication app, string[] args)
+    {
+        InMemory = args.Contains("inmemory");
+        
+        await app.MigrateAll();
+        
+        using (var scope = app.Services.CreateScope())
+        {
+            var serviceProvider = scope.ServiceProvider;
+            var settingService = serviceProvider.GetService<SettingService>();
+            settingService.InitAsync().Wait();
+        }
+
+        var startups = app.Services.GetServices<IStartup>();
+        await Task.WhenAll(startups.Select(startup => startup.RunAsync()).ToArray());
+        
+        if (args.Contains("cli"))
+        {
+            await app.RunCliAsync();
+        }
     }
 
     public static WebApplicationBuilder UseDorbitSerilog(this WebApplicationBuilder builder,
         Action<LoggerConfiguration> configure = null)
     {
-        var loggerConfiuration = new LoggerConfiguration()
+        var loggerConfiguration = new LoggerConfiguration()
             .ReadFrom.Configuration(builder.Configuration)
             .Enrich.WithProperty("AppVersion", builder.Configuration.GetValue<string>("Version") ?? "1.0.0");
 
-        configure?.Invoke(loggerConfiuration);
+        configure?.Invoke(loggerConfiguration);
 
-        var logger = loggerConfiuration.CreateLogger();
+        var logger = loggerConfiguration.CreateLogger();
         builder.Host.UseSerilog(logger);
 
         return builder;
-    }
-
-    public static IServiceCollection AddOData(IServiceCollection services)
-    {
-        services.AddControllers(typeof(FrameworkInstaller).Assembly)
-            .AddODataDefault();
-
-        return services;
-    }
-
-    public static WebApplication BuildDorbit(this WebApplicationBuilder builder)
-    {
-        var app = builder.Build();
-        App.ServiceProvider = app.Services;
-        App.Current = App.ServiceProvider.GetRequiredService<IApplication>();
-        App.MemoryCache = App.ServiceProvider.GetRequiredService<IMemoryCache>();
-        App.Mapper = App.ServiceProvider.GetRequiredService<IMapper>();
-        App.Security ??= new AppSecurityInternal(App.Current.EncryptionKey);
-        return app;
-    }
-
-    public static async Task RunWithStartupsAsync(this WebApplication app)
-    {
-        var startups = app.Services.GetServices<IStartup>();
-        foreach (var startup in startups)
-        {
-            await startup.RunAsync();
-        }
-
-        await app.RunAsync();
-    }
-
-    public static async Task RunDorbitAsync(this WebApplication app, string[] args)
-    {
-        App.InMemory = args.Contains("inmemory");
-        await app.MigrateAll();
-
-        using (var scope = app.Services.CreateScope())
-        {
-            var serviceProvider = scope.ServiceProvider;
-            var settingService = serviceProvider.GetService<SettingService>();
-            await settingService.InitAsync();
-        }
-
-        if (args.Contains("cli"))
-        {
-            await app.RunCliAsync();
-        }
-        else
-        {
-            await app.RunWithStartupsAsync();
-        }
     }
 
     public class ConfigSwaggerDoc(string name, string title, string prefixNamespace = null)
@@ -416,5 +377,66 @@ public static class FrameworkInstaller
         public string Name { get; } = name;
         public string Title { get; } = title;
         public string PrefixNamespace { get; set; } = prefixNamespace;
+    }
+    
+    public static void UseDorbitLetsEncrypt(this WebApplicationBuilder builder)
+    {
+        if (builder.Environment.IsProduction())
+        {
+            var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "../Certificates/");
+            if (!Directory.Exists(path)) Directory.CreateDirectory(path);
+            builder.Services.AddLettuceEncrypt(options => { options.RenewDaysInAdvance = TimeSpan.FromDays(5); })
+                .PersistDataToDirectory(new DirectoryInfo(path), "123456");
+
+            builder.WebHost.UseKestrel(options =>
+            {
+                var appServices = options.ApplicationServices;
+                options.ListenAnyIP(80);
+                options.ListenAnyIP(443, o => o.UseHttps(h => { h.UseLettuceEncrypt(appServices); }));
+            });
+        }
+    }
+    
+    
+    public static WebApplicationBuilder UseDorbitFrameworKestrel(this WebApplicationBuilder builder)
+    {
+        builder.WebHost.UseKestrel(config => { config.AddServerHeader = false; });
+        return builder;
+    }
+
+    public static ConfigureWebHostBuilder UseDorbitFrameworkKestrel(this ConfigureWebHostBuilder builder, ConfigsKestrel configs)
+    {
+        builder.UseKestrel(options =>
+        {
+            options.ListenAnyIP(configs.Port);
+            if (configs.Https is not null)
+            {
+                options.ListenAnyIP(configs.Https.Port, x => x.UseHttps(configs.Https.Filename, configs.Https.Password));
+            }
+        });
+
+        var urls = new List<string>() { $"http://*:{configs.Port}" };
+
+        if (configs.Https is not null)
+        {
+            urls.Add($"https://*:{configs.Https.Port}");
+        }
+
+        builder.UseUrls(urls.ToArray());
+        return builder;
+    }
+
+    public class ConfigsKestrel
+    {
+        public int Port { get; init; }
+
+        public ConfigsHttps Https { get; init; }
+    }
+
+    public class ConfigsHttps
+    {
+        public int Port { get; init; }
+        public string Filename { get; init; }
+        public string Password { get; init; }
     }
 }

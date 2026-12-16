@@ -1,8 +1,7 @@
 using System;
 using System.ComponentModel.DataAnnotations;
-using Dorbit.Framework.Entities.Abstractions;
 
-namespace Dorbit.Framework.Entities;
+namespace Dorbit.Framework.Entities.Abstractions;
 
 public class ModifyEntity<TKey> : CreateEntity<TKey>, IModificationAudit
 {

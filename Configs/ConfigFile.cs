@@ -5,12 +5,7 @@ namespace Dorbit.Framework.Configs;
 public class ConfigFile
 {
     public string BasePath { get; set; }
-    public int MaxSize { get; set; } = 5 * 1024 * 1024;
-    public Dictionary<string, int> MaxSizeAccessibility { get; set; }
-    public Dictionary<string, ConfigFileDrive> Drives { get; set; }
-}
-
-public class ConfigFileDrive
-{
-    public string Access { get; set; }
+    public long StorageCapacity { get; set; } = 1 * 1024 * 1024 * 1024;
+    public int StorageMaxFileSize { get; set; } = 50 * 1024 * 1024;
+    public int StorageMaxFileCount { get; set; } = 1000;
 }

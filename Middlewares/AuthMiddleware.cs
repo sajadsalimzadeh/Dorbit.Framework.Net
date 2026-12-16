@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Dorbit.Framework.Middlewares;
 
-[ServiceSingletone]
+[ServiceSingleton]
 public class AuthMiddleware : IMiddleware
 {
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)

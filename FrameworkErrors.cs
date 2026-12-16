@@ -27,5 +27,12 @@ public enum FrameworkErrors
     JiraRequestIsInvalid,
     ServiceResultNullOrEmpty,
     SettingNotFound,
-    SettingKeyTypeNotFound
+    SettingKeyTypeNotFound,
+    NotRecortUpdated,
+    RecordVersionMissMatchToUpdate,
+    BulkUpdateNotSupportOnArchiveEntity,
+    BulkDeleteNotSupportOnSoftDeleteEntity,
+    YourStorageNotHaveEnoughSpace,
+    FileTooLargeToStoreInStorage,
+    YourStorageReachedMaximumFileCount
 }

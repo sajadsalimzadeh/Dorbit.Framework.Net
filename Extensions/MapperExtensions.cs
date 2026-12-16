@@ -13,27 +13,27 @@ public static class MapperExtensions
 {
     public static T MapTo<T>(this object obj)
     {
-        return App.Mapper.Map<T>(obj);
+        return Framework.Mapper.Map<T>(obj);
     }
 
     public static List<TResult> MapTo<T, TResult>(this List<T> obj)
     {
-        return App.Mapper.Map<List<TResult>>(obj);
+        return Framework.Mapper.Map<List<TResult>>(obj);
     }
 
     public static T MapTo<T>(this object obj, T model)
     {
-        return App.Mapper.Map(obj, model);
+        return Framework.Mapper.Map(obj, model);
     }
 
     public static async Task<TResult> MapToAsync<T, TResult>(this Task<T> task)
     {
-        return App.Mapper.Map<TResult>(await task);
+        return Framework.Mapper.Map<TResult>(await task);
     }
 
     public static async Task<List<TResult>> MapToAsync<T, TResult>(this Task<List<T>> task)
     {
-        return App.Mapper.Map<List<TResult>>(await task);
+        return Framework.Mapper.Map<List<TResult>>(await task);
     }
 
     public static T PatchObject<T, TPatch>(this T model, TPatch patch, MapperPatchOptions options = null)
