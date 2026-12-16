@@ -12,10 +12,14 @@ using System.Threading.Tasks;
 using AutoMapper;
 using Dorbit.Framework.Configs;
 using Dorbit.Framework.Configs.Abstractions;
+using Dorbit.Framework.Contracts.Databases;
+using Dorbit.Framework.Contracts.Settings;
 using Dorbit.Framework.Converters;
 using Dorbit.Framework.Database;
+using Dorbit.Framework.Entities;
 using Dorbit.Framework.Extensions;
 using Dorbit.Framework.Middlewares;
+using Dorbit.Framework.Repositories;
 using Dorbit.Framework.Services;
 using Dorbit.Framework.Services.Abstractions;
 using LettuceEncrypt;
@@ -344,7 +348,55 @@ public static class Framework
         using (var scope = app.Services.CreateScope())
         {
             var serviceProvider = scope.ServiceProvider;
+            var modules = serviceProvider.GetServices<IModule>();
             var settingService = serviceProvider.GetService<SettingService>();
+            var settingRepository = serviceProvider.GetService<SettingRepository>();
+
+            foreach (var module in modules)
+            {
+                var settingDefinitions = await module.GetAllSettingDefinitionAsync();
+                var settings = settingRepository.Set().Where(x => x.ModuleId == module.Id);
+                foreach (var settingDefinition in settingDefinitions)
+                {
+                    var setting = settings.FirstOrDefault(x => x.Key == settingDefinition.Key) ?? await settingRepository.InsertAsync(new Setting()
+                    {
+                        Key = settingDefinition.Key,
+                        ModuleId =  module.Id,
+                        Type = settingDefinition.Type,
+                        Access = settingDefinition.Access,
+                        IsEncrypted = settingDefinition.IsEncrypted,
+                    }.SetValue(settingDefinition.DefaultValue));
+
+                    var isUpdate = false;
+                    if (setting.Access != settingDefinition.Access) isUpdate = true;
+                    else if (setting.Type != settingDefinition.Type) isUpdate = true;
+                    else if (setting.IsEncrypted != settingDefinition.IsEncrypted) isUpdate = true;
+
+                    try
+                    {
+                        JsonSerializer.Deserialize(setting.Value, setting.GetValueType());
+                    }
+                    catch
+                    {
+                        isUpdate = true;
+                        setting.SetValue(settingDefinition.DefaultValue);
+                    }
+
+                    if (isUpdate)
+                    {
+                        setting.Type = settingDefinition.Type;
+                        setting.Access = settingDefinition.Access;
+                        setting.IsEncrypted = settingDefinition.IsEncrypted;
+                        await settingRepository.UpdateAsync(setting, new DatabaseUpdateOptionsWithPropertyNames<Setting>(
+                            nameof(Setting.Type),
+                            nameof(Setting.Access),
+                            nameof(Setting.IsEncrypted),
+                            nameof(Setting.Value)
+                        ));
+                    }
+                }
+            }
+
             await settingService.InitAsync(StoppingToken);
         }
 

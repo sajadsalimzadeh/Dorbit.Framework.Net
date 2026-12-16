@@ -28,9 +28,9 @@ internal class FrameworkModule : IModule
         return AesHelper.Decrypt(data);
     }
 
-    public Task<List<SettingDto>> GetAllSettingAsync()
+    public Task<List<SettingDefinition>> GetAllSettingDefinitionAsync()
     {
-        return Task.FromResult<List<SettingDto>>([]);
+        return Task.FromResult<List<SettingDefinition>>([]);
     }
 
     public Task<List<string>> GetAllTranslationItemAsync()

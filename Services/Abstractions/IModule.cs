@@ -14,6 +14,6 @@ public interface IModule
     byte[] Encrypt(byte[] data);
     byte[] Decrypt(byte[] data);
 
-    Task<List<SettingDto>> GetAllSettingAsync();
+    Task<List<SettingDefinition>> GetAllSettingDefinitionAsync();
     Task<List<string>> GetAllTranslationItemAsync();
 }

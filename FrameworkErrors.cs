@@ -34,5 +34,6 @@ public enum FrameworkErrors
     BulkDeleteNotSupportOnSoftDeleteEntity,
     YourStorageNotHaveEnoughSpace,
     FileTooLargeToStoreInStorage,
-    YourStorageReachedMaximumFileCount
+    YourStorageReachedMaximumFileCount,
+    SettingValueIsInvalid
 }

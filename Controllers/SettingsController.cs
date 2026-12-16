@@ -17,40 +17,15 @@ namespace Dorbit.Framework.Controllers;
 public class SettingsController(SettingService settingService) : BaseController
 {
     [HttpGet, Auth]
-    public QueryResult<Dictionary<string, JsonElement?>> GetAll([FromQuery] List<string> keys)
+    public QueryResult<Dictionary<string, object>> GetAll([FromQuery] List<string> keys)
     {
-        var result = new Dictionary<string, JsonElement?>();
-        foreach (var key in keys)
-        {
-            var setting = settingService.Get(key);
-            if(setting.HasValue)
-            {
-                settingService.ApplyAuthentication(key, setting.Value, Identity, false);
-            }
-            result.Add(key.ToLower(), setting);
-        }
-
-        return result.ToQueryResult();
-    }
-
-    [HttpGet("{key}"), Auth]
-    public QueryResult<JsonElement?> Get(string key)
-    {
-        return settingService.Get(key).ToQueryResult();
+        return settingService.GetAll(Identity, keys).ToQueryResult();
     }
 
     [HttpPost, Auth]
-    public async Task<CommandResult> SaveAsync([FromBody] Dictionary<string, JsonElement> dict)
+    public async Task<CommandResult> SaveAsync([FromBody] Dictionary<string, object> dict)
     {
-        if (!Identity.IsFullAccess && !Identity.DeepAccessibility.Any(x => x.StartsWith("Setting", StringComparison.OrdinalIgnoreCase)))
-            throw new UnauthorizedAccessException();
-
-        foreach (var key in dict.Keys)
-        {
-            dict[key] = settingService.ApplyAuthentication(key, dict[key.ToLower()], Identity, true);
-        }
-
-        await settingService.SaveAllAsync(dict);
+        await settingService.SaveAllAsync(Identity, dict);
         return Succeed();
     }
 }
