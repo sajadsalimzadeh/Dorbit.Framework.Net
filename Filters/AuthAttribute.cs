@@ -21,8 +21,8 @@ namespace Dorbit.Framework.Filters;
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public class AuthAttribute(params string[] accesses) : Attribute, IAsyncActionFilter
 {
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> _userLocks = new();
-    
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> UserLocks = new();
+
     public string[] Accesses { get; set; } = accesses;
     public bool IsOptional { get; set; }
     public int MaxConcurrencyRequest { get; set; }
@@ -85,15 +85,15 @@ public class AuthAttribute(params string[] accesses) : Attribute, IAsyncActionFi
         {
             var identityRequest = context.HttpContext.GetIdentityRequest();
             var serviceProvider = context.HttpContext.RequestServices;
-            
+
             var identityService = serviceProvider.GetService<IIdentityService>();
             var identity = identityService.Identity ?? await identityService.ValidateAsync(identityRequest);
-            
+
             if (identity is null)
                 throw new AuthenticationException();
 
             userId = identity.User.GetId();
-            
+
             if (accesses is not null && accesses.Length > 0 && !identity.IsFullAccess && !accesses.Any(identity.HasAccess))
                 throw new UnauthorizedAccessException();
 
@@ -141,10 +141,10 @@ public class AuthAttribute(params string[] accesses) : Attribute, IAsyncActionFi
                 UserConcurrencyLevel.Action => $"{actionDescriptor.ControllerName}-{actionDescriptor.ActionName}-{userId}",
                 _ => throw new ArgumentOutOfRangeException()
             };
-            var semaphore = _userLocks.GetOrAdd(key, new SemaphoreSlim(MaxConcurrencyRequest, MaxConcurrencyRequest));
+            var semaphore = UserLocks.GetOrAdd(key, new SemaphoreSlim(MaxConcurrencyRequest, MaxConcurrencyRequest));
+            await semaphore.WaitAsync(Framework.StoppingToken);
             try
             {
-                await semaphore.WaitAsync();
                 await next.Invoke();
             }
             finally

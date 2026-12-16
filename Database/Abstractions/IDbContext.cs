@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Dorbit.Framework.Contracts;
 using Dorbit.Framework.Contracts.Databases;
 using Dorbit.Framework.Entities.Abstractions;
+using EFCore.BulkExtensions;
 using Microsoft.EntityFrameworkCore.Query;
 
 namespace Dorbit.Framework.Database.Abstractions;
@@ -27,14 +28,14 @@ public interface IDbContext : IDbContextMigrator
     Task<TEntity> DeleteEntityAsync<TEntity, TKey>(TEntity entity, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>;
     Task<TEntity> DeleteEntityAsync<TEntity>(TEntity entity, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>;
 
-    Task BulkInsertEntityAsync<TEntity, TKey>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>;
-    Task BulkInsertEntityAsync<TEntity>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>;
+    Task BulkInsertEntityAsync<TEntity, TKey>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>;
+    Task BulkInsertEntityAsync<TEntity>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>;
 
-    Task BulkUpdateEntityAsync<TEntity, TKey>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>;
-    Task BulkUpdateEntityAsync<TEntity>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>;
+    Task BulkUpdateEntityAsync<TEntity, TKey>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>;
+    Task BulkUpdateEntityAsync<TEntity>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>;
 
-    Task BulkDeleteEntityAsync<TEntity, TKey>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>;
-    Task BulkDeleteEntityAsync<TEntity>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>;
+    Task BulkDeleteEntityAsync<TEntity, TKey>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>;
+    Task BulkDeleteEntityAsync<TEntity>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>;
 
     Task<int> ExecuteCommandAsync(FormattableString query, CancellationToken cancellationToken = default);
     Task<List<TEntity>> ExecuteQueryAsync<TEntity>(string query, Dictionary<string, object> parameters, CancellationToken cancellationToken = default);

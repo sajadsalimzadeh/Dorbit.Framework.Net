@@ -29,7 +29,7 @@ public class NotificationService(IOptions<ConfigWebPush> configWebPushOptions, I
 
     public async Task SendAsync(CancellationToken cancellationToken = default)
     {
-        while (_storeItems.TryDequeue(out var item))
+        while (!cancellationToken.IsCancellationRequested && _storeItems.TryDequeue(out var item))
         {
             try
             {
@@ -48,9 +48,9 @@ public class NotificationService(IOptions<ConfigWebPush> configWebPushOptions, I
                     {
                         Notification = new
                         {
-                            Title = item.Request.Title,
-                            Body = item.Request.Body,
-                            Icon = item.Request.Icon,
+                            item.Request.Title,
+                            item.Request.Body,
+                            item.Request.Icon,
                             Data = new
                             {
                                 url = item.Request.Url
@@ -63,7 +63,8 @@ public class NotificationService(IOptions<ConfigWebPush> configWebPushOptions, I
                 }
                 else if (item.Subscription.Type == NotificationSubscriptionType.Expo)
                 {
-                    using var httpClient = new HttpClient() { BaseAddress = new Uri("https://exp.host/--/api/v2/push/send") };
+                    using var httpClient = new HttpClient();
+                    httpClient.BaseAddress = new Uri("https://exp.host/--/api/v2/push/send");
                     using var responseMessage = await httpClient.PostAsJsonAsync("", new NotificationExpoDto()
                     {
                         Token = item.Subscription.Token,

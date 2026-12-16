@@ -379,7 +379,6 @@ public abstract class EfDbContext : DbContext, IDbContext
 
             if (options is DatabaseUpdateOptionsWithActionBuilder<TEntity> actionBuilder)
             {
-
                 entity.IncludeModificationAudit<TEntity, TKey>(user);
                 var query = DbSet<TEntity, TKey>().Where(x => x.Id.Equals(entity.Id));
                 if (entity is IVersion version)
@@ -452,7 +451,6 @@ public abstract class EfDbContext : DbContext, IDbContext
 
                     if (propertyNames is not null)
                     {
-                    
                         propertyNames = changedProperties.Where(x => propertyNames.Contains(x)).ToHashSet();
                     }
                     else
@@ -500,8 +498,8 @@ public abstract class EfDbContext : DbContext, IDbContext
             {
                 await transaction.CommitAsync();
             }
-            
-            if(options.IsReloadEntry) await entry.ReloadAsync(cancellationToken);
+
+            if (options.IsReloadEntry) await entry.ReloadAsync(cancellationToken);
 
             return entity;
         }
@@ -714,7 +712,7 @@ public abstract class EfDbContext : DbContext, IDbContext
         return Convert.ChangeType(value, type, System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    public async Task BulkInsertEntityAsync<TEntity, TKey>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>
+    public async Task BulkInsertEntityAsync<TEntity, TKey>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>
     {
         cancellationToken = (cancellationToken.CanBeCanceled ? cancellationToken : _cancellationToken);
         var user = UserResolver?.User;
@@ -740,15 +738,15 @@ public abstract class EfDbContext : DbContext, IDbContext
             return;
         }
 
-        await this.BulkInsertAsync(entities, cancellationToken: cancellationToken);
+        await this.BulkInsertAsync(entities, config, cancellationToken: cancellationToken);
     }
 
-    public Task BulkInsertEntityAsync<TEntity>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>
+    public Task BulkInsertEntityAsync<TEntity>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>
     {
-        return BulkInsertEntityAsync<TEntity, Guid>(entities, cancellationToken);
+        return BulkInsertEntityAsync<TEntity, Guid>(entities, config, cancellationToken);
     }
 
-    public Task BulkUpdateEntityAsync<TEntity, TKey>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>
+    public Task BulkUpdateEntityAsync<TEntity, TKey>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>
     {
         if (typeof(TEntity).IsAssignableTo(typeof(IArchiveEntity)))
             throw new OperationException(FrameworkErrors.BulkUpdateNotSupportOnArchiveEntity);
@@ -763,25 +761,25 @@ public abstract class EfDbContext : DbContext, IDbContext
             return SaveChangesAsync(cancellationToken);
         }
 
-        return this.BulkUpdateAsync(entities, cancellationToken: cancellationToken);
+        return this.BulkUpdateAsync(entities, config, cancellationToken: cancellationToken);
     }
 
-    public Task BulkUpdateEntityAsync<TEntity>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>
+    public Task BulkUpdateEntityAsync<TEntity>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>
     {
-        return BulkUpdateEntityAsync<TEntity, Guid>(entities, cancellationToken);
+        return BulkUpdateEntityAsync<TEntity, Guid>(entities, config, cancellationToken);
     }
 
-    public Task BulkDeleteEntityAsync<TEntity, TKey>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>
+    public Task BulkDeleteEntityAsync<TEntity, TKey>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<TKey>
     {
         if (typeof(TEntity).IsAssignableTo(typeof(ISoftDelete)))
             throw new OperationException(FrameworkErrors.BulkDeleteNotSupportOnSoftDeleteEntity);
 
         cancellationToken = (cancellationToken.CanBeCanceled ? cancellationToken : _cancellationToken);
-        return this.BulkDeleteAsync(entities, cancellationToken: cancellationToken);
+        return this.BulkDeleteAsync(entities, config, cancellationToken: cancellationToken);
     }
 
-    public Task BulkDeleteEntityAsync<TEntity>(List<TEntity> entities, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>
+    public Task BulkDeleteEntityAsync<TEntity>(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default) where TEntity : class, IEntity<Guid>
     {
-        return BulkDeleteEntityAsync<TEntity, Guid>(entities, cancellationToken);
+        return BulkDeleteEntityAsync<TEntity, Guid>(entities, config, cancellationToken);
     }
 }

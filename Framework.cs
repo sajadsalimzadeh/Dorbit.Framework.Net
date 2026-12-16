@@ -300,7 +300,7 @@ public static class Framework
         Current = ServiceProvider.GetRequiredService<IModule>();
         MemoryCache = ServiceProvider.GetRequiredService<IMemoryCache>();
         Mapper = ServiceProvider.GetRequiredService<IMapper>();
-        
+
         var defaultFilesOptions = new DefaultFilesOptions();
         defaultFilesOptions.DefaultFileNames.Add("index.html");
         app.UseDefaultFiles(defaultFilesOptions);
@@ -330,27 +330,27 @@ public static class Framework
         app.UseMiddleware<CancellationTokenMiddleware>();
         app.UseResponseCaching();
         app.UseResponseCompression();
-        
-        
+
+
         return app;
     }
 
     public static async Task PrepareDorbitFrameworkAsync(this WebApplication app, string[] args)
     {
         InMemory = args.Contains("inmemory");
-        
-        await app.MigrateAll();
-        
+
+        await app.MigrateAllAsync();
+
         using (var scope = app.Services.CreateScope())
         {
             var serviceProvider = scope.ServiceProvider;
             var settingService = serviceProvider.GetService<SettingService>();
-            settingService.InitAsync().Wait();
+            await settingService.InitAsync(StoppingToken);
         }
 
         var startups = app.Services.GetServices<IStartup>();
         await Task.WhenAll(startups.Select(startup => startup.RunAsync()).ToArray());
-        
+
         if (args.Contains("cli"))
         {
             await app.RunCliAsync();
@@ -378,7 +378,7 @@ public static class Framework
         public string Title { get; } = title;
         public string PrefixNamespace { get; set; } = prefixNamespace;
     }
-    
+
     public static void UseDorbitLetsEncrypt(this WebApplicationBuilder builder)
     {
         if (builder.Environment.IsProduction())
@@ -396,8 +396,8 @@ public static class Framework
             });
         }
     }
-    
-    
+
+
     public static WebApplicationBuilder UseDorbitFrameworKestrel(this WebApplicationBuilder builder)
     {
         builder.WebHost.UseKestrel(config => { config.AddServerHeader = false; });

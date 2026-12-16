@@ -9,6 +9,7 @@ using Dorbit.Framework.Database.Abstractions;
 using Dorbit.Framework.Entities.Abstractions;
 using Dorbit.Framework.Extensions;
 using Dorbit.Framework.Repositories.Abstractions;
+using EFCore.BulkExtensions;
 using Microsoft.EntityFrameworkCore.Query;
 
 namespace Dorbit.Framework.Repositories;
@@ -30,30 +31,9 @@ public class BaseWriteRepository<TEntity, TKey>(IDbContext dbContext) : BaseRead
         return await InsertAsync(entity, cancellationToken);
     }
 
-    public virtual Task BulkInsertAsync(Func<TEntity, bool> predicate, CancellationToken cancellationToken = default)
-    {
-        var entities = Set().AsEnumerable().Where(predicate).ToList();
-        return BulkInsertAsync(entities, cancellationToken);
-    }
-
-    public virtual Task BulkInsertAsync(List<TEntity> entities, CancellationToken cancellationToken = default)
-    {
-        return _dbContext.BulkInsertEntityAsync<TEntity, TKey>(entities, cancellationToken);
-    }
-
     public virtual Task<TEntity> UpdateAsync(TEntity entity, DatabaseUpdateOptions<TEntity> databaseUpdateOptions = null, CancellationToken cancellationToken = default)
     {
         return _dbContext.UpdateEntityAsync<TEntity, TKey>(entity, databaseUpdateOptions, cancellationToken);
-    }
-
-    public virtual Task BulkUpdateAsync(Func<TEntity, bool> predicate, CancellationToken cancellationToken = default)
-    {
-        return BulkUpdateAsync(Set().AsEnumerable().Where(predicate).ToList(), cancellationToken);
-    }
-
-    public virtual Task BulkUpdateAsync(List<TEntity> entities, CancellationToken cancellationToken = default)
-    {
-        return _dbContext.BulkUpdateEntityAsync<TEntity, TKey>(entities, cancellationToken);
     }
 
     public virtual Task<TEntity> DeleteAsync(TEntity entity, CancellationToken cancellationToken = default)
@@ -61,15 +41,30 @@ public class BaseWriteRepository<TEntity, TKey>(IDbContext dbContext) : BaseRead
         return _dbContext.DeleteEntityAsync<TEntity, TKey>(entity, cancellationToken);
     }
 
-    public virtual Task BulkDeleteAsync(Func<TEntity, bool> predicate, CancellationToken cancellationToken = default)
+    public virtual Task BulkInsertAsync(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default)
     {
-        var entities = Set().AsEnumerable().Where(predicate).ToList();
-        return BulkDeleteAsync(entities, cancellationToken);
+        return _dbContext.BulkInsertEntityAsync<TEntity, TKey>(entities, config, cancellationToken);
     }
 
-    public virtual Task BulkDeleteAsync(List<TEntity> entities, CancellationToken cancellationToken = default)
+    public virtual Task BulkUpdateAsync(Func<TEntity, bool> predicate, BulkConfig config = null, CancellationToken cancellationToken = default)
     {
-        return _dbContext.BulkDeleteEntityAsync<TEntity, TKey>(entities, cancellationToken);
+        return BulkUpdateAsync(Set().AsEnumerable().Where(predicate).ToList(), config, cancellationToken);
+    }
+
+    public virtual Task BulkUpdateAsync(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default)
+    {
+        return _dbContext.BulkUpdateEntityAsync<TEntity, TKey>(entities, config, cancellationToken);
+    }
+
+    public virtual Task BulkDeleteAsync(Func<TEntity, bool> predicate, BulkConfig config = null, CancellationToken cancellationToken = default)
+    {
+        var entities = Set().AsEnumerable().Where(predicate).ToList();
+        return BulkDeleteAsync(entities, config, cancellationToken);
+    }
+
+    public virtual Task BulkDeleteAsync(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default)
+    {
+        return _dbContext.BulkDeleteEntityAsync<TEntity, TKey>(entities, config, cancellationToken);
     }
 
     public virtual Task<TEntity> SaveAsync(TEntity entity, CancellationToken cancellationToken = default)

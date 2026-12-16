@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using Dorbit.Framework.Attributes;
 using Dorbit.Framework.Contracts.Abstractions;
@@ -24,9 +25,9 @@ public class SettingService(SettingRepository settingRepository)
     private static readonly ConcurrentDictionary<string, Setting> Settings = new();
     private static readonly ConcurrentDictionary<string, Type> SettingTypes = new();
 
-    public async Task InitAsync()
+    public async Task InitAsync(CancellationToken cancellationToken)
     {
-        var allSettings = await settingRepository.Set().ToListAsync();
+        var allSettings = await settingRepository.Set().ToListAsync(cancellationToken);
         foreach (var setting in allSettings)
         {
             Settings[setting.Key.ToLower()] = setting;

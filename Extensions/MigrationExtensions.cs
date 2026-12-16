@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Dorbit.Framework.Database.Abstractions;
 using Microsoft.AspNetCore.Builder;
@@ -9,14 +10,14 @@ namespace Dorbit.Framework.Extensions;
 
 public static class MigrationExtensions
 {
-    public static async Task MigrateAll(this WebApplication app)
+    public static async Task MigrateAllAsync(this WebApplication app, CancellationToken cancellationToken = default)
     {
         using var scope = app.Services.CreateScope();
         var sp = scope.ServiceProvider;
-        await sp.MigrateAll();
+        await sp.MigrateAllAsync(cancellationToken);
     }
 
-    public static async Task MigrateAll(this IServiceProvider serviceProvider)
+    public static async Task MigrateAllAsync(this IServiceProvider serviceProvider, CancellationToken cancellationToken = default)
     {
         var logger = serviceProvider.GetService<ILogger>();
         var dbContextMigrators = serviceProvider.GetServices<IDbContextMigrator>();
@@ -24,7 +25,7 @@ public static class MigrationExtensions
         {
             try
             {
-                await migrator.MigrateAsync();
+                await migrator.MigrateAsync(cancellationToken);
             }
             catch(Exception ex)
             {
