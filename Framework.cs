@@ -241,7 +241,7 @@ public static class Framework
         public List<string> Namespaces { get; init; } = configuration.GetSection("Namespaces").Get<List<string>>();
 
         public List<string> AllowedOrigins { get; set; } =
-            configuration.GetSection("AllowedOrigins").Get<List<string>>();
+            configuration.GetSection("AllowedOrigins").Get<List<string>>() ?? configuration.GetSection("AllowedHosts").Get<List<string>>();
 
         public IConfig<ConfigProject> ConfigProject { get; init; } = configuration.GetConfig<ConfigProject>("Project");
         public IConfig<ConfigFile> ConfigFile { get; init; } = configuration.GetConfig<ConfigFile>("File");
