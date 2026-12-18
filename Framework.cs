@@ -349,6 +349,7 @@ public static class Framework
         {
             var serviceProvider = scope.ServiceProvider;
             var modules = serviceProvider.GetServices<IModule>();
+            var logger = serviceProvider.GetService<ILogger>();
             var settingService = serviceProvider.GetService<SettingService>();
             var settingRepository = serviceProvider.GetService<SettingRepository>();
 
@@ -361,30 +362,38 @@ public static class Framework
                     var setting = settings.FirstOrDefault(x => x.Key == settingDefinition.Key) ?? await settingRepository.InsertAsync(new Setting()
                     {
                         Key = settingDefinition.Key,
-                        ModuleId =  module.Id,
-                        Type = settingDefinition.Type,
+                        ModuleId = module.Id,
+                        Type = settingDefinition.Type.AssemblyQualifiedName,
                         Access = settingDefinition.Access,
                         IsEncrypted = settingDefinition.IsEncrypted,
                     }.SetValue(settingDefinition.DefaultValue));
 
                     var isUpdate = false;
                     if (setting.Access != settingDefinition.Access) isUpdate = true;
-                    else if (setting.Type != settingDefinition.Type) isUpdate = true;
+                    else if (Type.GetType(setting.Type) != settingDefinition.Type) isUpdate = true;
                     else if (setting.IsEncrypted != settingDefinition.IsEncrypted) isUpdate = true;
 
-                    try
-                    {
-                        JsonSerializer.Deserialize(setting.Value, setting.GetValueType());
-                    }
-                    catch
+                    if (setting.Value is null)
                     {
                         isUpdate = true;
                         setting.SetValue(settingDefinition.DefaultValue);
                     }
 
+                    try
+                    {
+                        if (settingDefinition.Type is null) throw new Exception("Type can not be null");
+                        if (setting.Value is not null) JsonSerializer.Deserialize(setting.Value, settingDefinition.Type);
+                    }
+                    catch (Exception e)
+                    {
+                        isUpdate = true;
+                        setting.SetValue(settingDefinition.DefaultValue);
+                        logger.Error(e, "Value is not valid\n\n" + e.Message);
+                    }
+
                     if (isUpdate)
                     {
-                        setting.Type = settingDefinition.Type;
+                        setting.Type = settingDefinition.Type?.AssemblyQualifiedName;
                         setting.Access = settingDefinition.Access;
                         setting.IsEncrypted = settingDefinition.IsEncrypted;
                         await settingRepository.UpdateAsync(setting, new DatabaseUpdateOptionsWithPropertyNames<Setting>(
