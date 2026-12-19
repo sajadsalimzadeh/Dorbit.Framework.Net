@@ -2,5 +2,6 @@ namespace Dorbit.Framework.Configs;
 
 public class ConfigOpenTelemetry
 {
-    public string CollectorUrl { get; set; }
+    public string Endpoint { get; set; }
+    public int IntervalInSeconds { get; set; }
 }

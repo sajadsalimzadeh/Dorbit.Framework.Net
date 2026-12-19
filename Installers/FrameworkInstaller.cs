@@ -178,25 +178,36 @@ public static class FrameworkInstaller
                 options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
             });
 
-        services.AddOpenTelemetry()
-            .WithMetrics(metrics =>
-            {
-                metrics.AddMeter(
-                    "Microsoft.AspNetCore.Hosting",
-                    "Microsoft.AspNetCore.Routing",
-                    "Microsoft.AspNetCore.Server.Kestrel",
-                    "Microsoft.AspNetCore.Diagnostics",
-                    "Microsoft.AspNetCore.RateLimiting",
-                    "System.Runtime",
-                    "System.Net.Http",
-                    "System.Net.NameResolution",
-                    "Microsoft.EntityFrameworkCore",
-                    "Microsoft.AspNetCore.Authentication",
-                    "Microsoft.AspNetCore.Authorization"
-                );
+        var endppoint = configs.ConfigOpenTelemetry.Configuration["Endpoint"];
+        if (endppoint is not null)
+        {
+            services.AddOpenTelemetry()
+                .WithMetrics(metrics =>
+                {
+                    metrics.AddMeter(
+                        "Microsoft.AspNetCore.Hosting",
+                        "Microsoft.AspNetCore.Routing",
+                        "Microsoft.AspNetCore.Server.Kestrel",
+                        "Microsoft.AspNetCore.Diagnostics",
+                        "Microsoft.AspNetCore.RateLimiting",
+                        "System.Runtime",
+                        "System.Net.Http",
+                        "System.Net.NameResolution",
+                        "Microsoft.EntityFrameworkCore",
+                        "Microsoft.AspNetCore.Authentication",
+                        "Microsoft.AspNetCore.Authorization"
+                    );
 
-                metrics.AddOtlpExporter();
-            });
+                    metrics.AddOtlpExporter((exporterOptions, readerOptions) =>
+                    {
+                        exporterOptions.Endpoint = new Uri(endppoint);
+
+                        var intervalInSeconds = configs.ConfigOpenTelemetry.Configuration["IntervalInSeconds"];
+                        if (intervalInSeconds is not null && int.TryParse(intervalInSeconds, out var intervalInSecondsInt))
+                            readerOptions.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds = intervalInSecondsInt * 1000;
+                    });
+                });
+        }
 
         var frameworkDbContextConfiguration =
             configs.DbContextConfiguration ?? (builder => builder.UseInMemoryDatabase("Framework"));
@@ -215,6 +226,7 @@ public static class FrameworkInstaller
         configs.ConfigIdentity.Configure(services);
         configs.ConfigTranslation.Configure(services);
         configs.ConfigOpenWeather.Configure(services);
+        configs.ConfigOpenTelemetry.Configure(services);
 
         if (configs.ConfigSecurity is not null)
         {
@@ -303,7 +315,7 @@ public static class FrameworkInstaller
         public IConfig<ConfigTranslation> ConfigTranslation { get; init; } = configuration.GetConfig<ConfigTranslation>("Translation");
         public IConfig<ConfigOpenWeather> ConfigOpenWeather { get; init; } = configuration.GetConfig<ConfigOpenWeather>("OpenWeather");
         public IConfig<ConfigOpenTelemetry> ConfigOpenTelemetry { get; set; } = configuration.GetConfig<ConfigOpenTelemetry>("OpenTelemetry");
-        
+
         public List<ConfigSwaggerDoc> SwaggerConfigs { get; set; } = new();
 
         public Action<DbContextOptionsBuilder> DbContextConfiguration { get; init; }

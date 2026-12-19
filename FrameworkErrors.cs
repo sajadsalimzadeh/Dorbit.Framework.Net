@@ -27,5 +27,6 @@ public enum FrameworkErrors
     JiraRequestIsInvalid,
     ServiceResultNullOrEmpty,
     SettingNotFound,
-    SettingKeyTypeNotFound
+    SettingKeyTypeNotFound,
+    ApiKeyNotFound
 }
