@@ -4,8 +4,8 @@ using Dorbit.Framework.Utils.Json;
 
 namespace Dorbit.Framework.Entities.Abstractions;
 
-public interface IAuditHistory
+public interface IAuditLog
 {
     [JsonField]
-    public List<Audit> Audits { get; set; }
+    public List<AuditLog> Audits { get; set; }
 }

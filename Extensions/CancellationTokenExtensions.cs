@@ -7,7 +7,7 @@ public static class CancellationTokenExtensions
 {
     public static CancellationToken WithAppStoppingToken(this CancellationToken cancellationToken)
     {
-        return CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, App.StoppingToken).Token;
+        return CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Framework.StoppingToken).Token;
     }
     public static CancellationToken WithTimeout(this CancellationToken cancellationToken, TimeSpan timeSpan)
     {

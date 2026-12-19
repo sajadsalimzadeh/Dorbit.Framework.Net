@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Security.Cryptography;
 using Dorbit.Framework.Contracts.Cryptograpy;
 using Dorbit.Framework.Utils.Cryptography;
 
@@ -8,17 +9,20 @@ public static class CryptographyExtensions
 {
     public static string GetDecryptedValue(this ProtectedProperty property)
     {
-        var algorithmName = property.GetHashAlgorithmName();
-        if (algorithmName.Name?.ToLower() == "none")
-        {
-            return property.Value;
-        }
-
-        var encryptedText = Convert.FromBase64String(property.Value);
-        return App.Security.Decrypt(encryptedText);
+        return property.GetDecryptedValue(FrameworkModule.AesHelper);
     }
 
     public static string GetDecryptedValue(this ProtectedProperty property, byte[] key)
+    {
+        return property.GetDecryptedValue(key, HashAlgorithmName.SHA1);
+    }
+
+    public static string GetDecryptedValue(this ProtectedProperty property, byte[] key, HashAlgorithmName hashAlgorithm)
+    {
+        return property.GetDecryptedValue(new AesHelper(key) { HashAlgorithm = hashAlgorithm });
+    }
+
+    public static string GetDecryptedValue(this ProtectedProperty property, AesHelper aesHelper)
     {
         var algorithmName = property.GetHashAlgorithmName();
         if (algorithmName.Name?.ToLower() == "none")
@@ -27,27 +31,23 @@ public static class CryptographyExtensions
         }
 
         var encryptedText = Convert.FromBase64String(property.Value);
-        var aes = new AesHelper(key)
-        {
-            Iterations = property.Iterations,
-            HashAlgorithm = algorithmName
-        };
-        var decryptedText = aes.Decrypt(encryptedText);
+        var decryptedText = aesHelper.Decrypt(encryptedText);
         return decryptedText.TrimAes().ToStringUtf8();
     }
 
     public static ProtectedProperty GetEncryptedValue(this string value)
     {
-        var bytes = App.Security.Encrypt(value);
-        return new ProtectedProperty(Convert.ToBase64String(bytes))
-        {
-            Algorithm = "SHA1"
-        };
+        return value.GetEncryptedValue(FrameworkModule.AesHelper);
     }
 
     public static ProtectedProperty GetEncryptedValue(this string value, byte[] key)
     {
-        return value.GetEncryptedValue(new AesHelper(key));
+        return value.GetEncryptedValue(key, HashAlgorithmName.SHA1);
+    }
+
+    public static ProtectedProperty GetEncryptedValue(this string value, byte[] key, HashAlgorithmName hashAlgorithm)
+    {
+        return value.GetEncryptedValue(new AesHelper(key) { HashAlgorithm = hashAlgorithm });
     }
 
     public static ProtectedProperty GetEncryptedValue(this string value, AesHelper aesHelper)

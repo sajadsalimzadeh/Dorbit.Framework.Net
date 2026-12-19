@@ -21,6 +21,11 @@ public static class QueryableExtensions
         return query.GetById<TEntity, Guid>(id);
     }
 
+    public static Task<TEntity> GetByIdAsync<TEntity, TKey>(this IQueryable<TEntity> query, TKey id, CancellationToken cancellationToken = default) where TEntity : IEntity<TKey>
+    {
+        return query.FirstOrDefaultAsync(x => x.Id.Equals(id), cancellationToken);
+    }
+
     public static Task<TEntity> GetByIdAsync<TEntity>(this IQueryable<TEntity> query, Guid id, CancellationToken cancellationToken = default) where TEntity : IEntity
     {
         return query.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
@@ -35,14 +40,14 @@ public static class QueryableExtensions
     public static Task<List<TEntity>> ToListAsyncWithCache<TEntity>(this IQueryable<TEntity> query, string key, TimeSpan duration,
         CancellationToken cancellationToken = default)
     {
-        return App.MemoryCache.GetValueWithLock(key, () => query.ToListAsync(cancellationToken: cancellationToken), duration);
+        return Framework.MemoryCache.GetValueWithLock(key, () => query.ToListAsync(cancellationToken: cancellationToken), duration);
     }
 
     public static Task<TEntity> FirstOrDefaultAsyncWithCache<TEntity>(this IQueryable<TEntity> query, Expression<Func<TEntity, bool>> predicate,
         string key,
         TimeSpan duration, CancellationToken cancellationToken = default)
     {
-        return App.MemoryCache.GetValueWithLock(key, () => query.FirstOrDefaultAsync(predicate, cancellationToken: cancellationToken), duration);
+        return Framework.MemoryCache.GetValueWithLock(key, () => query.FirstOrDefaultAsync(predicate, cancellationToken: cancellationToken), duration);
     }
 
     public static Task<TEntity> FirstOrDefaultAsyncWithCache<TEntity>(this IQueryable<TEntity> query, string key, TimeSpan duration,
@@ -73,14 +78,21 @@ public static class QueryableExtensions
         return query.WithCacheAsync((q) => q.CountAsync(), key, timeSpan);
     }
 
-    public static IQueryable<TEntity> ExcludeSoftDelete<TEntity>(this IQueryable<TEntity> query, bool excludeDeleted = true)
+    public static IQueryable<TEntity> ExcludeSoftDelete<TEntity>(this IQueryable<TEntity> query)
     {
         if (typeof(ISoftDelete).IsAssignableFrom(typeof(TEntity)))
         {
-            if (excludeDeleted)
-            {
-                return query.Cast<ISoftDelete>().Where(x => !x.IsDeleted).Cast<TEntity>().AsQueryable();
-            }
+            return query.Cast<ISoftDelete>().Where(x => !x.IsDeleted).Cast<TEntity>().AsQueryable();
+        }
+
+        return query;
+    }
+
+    public static IQueryable<TEntity> ExcludeArchive<TEntity>(this IQueryable<TEntity> query)
+    {
+        if (typeof(IArchiveEntity).IsAssignableFrom(typeof(TEntity)))
+        {
+            return query.Cast<IArchiveEntity>().Where(x => x.ArchiveTime == null).Cast<TEntity>().AsQueryable();
         }
 
         return query;

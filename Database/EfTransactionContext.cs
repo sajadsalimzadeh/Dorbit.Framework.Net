@@ -22,13 +22,13 @@ internal class EfTransactionContext(DbContext dbContext)
         if (Transactions.Count > 0)
         {
             transaction = new EfSecondaryTransaction(this);
-            Transactions.Add(transaction);
         }
         else
         {
             transaction = new EfPrimaryTransaction(DbContext, this);
-            Transactions.Add(transaction);
         }
+
+        Transactions.Add(transaction);
 
         return transaction;
     }

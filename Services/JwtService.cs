@@ -10,7 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Dorbit.Framework.Services;
 
 [ServiceRegister(Lifetime = ServiceLifetime.Singleton)]
-public class JwtService()
+public class JwtService
 {
 
     public string CreateToken(JwtCreateTokenRequest request)

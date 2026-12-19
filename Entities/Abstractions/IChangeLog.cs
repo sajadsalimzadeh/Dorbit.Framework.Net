@@ -14,6 +14,7 @@ public interface IChangeLog
 [NotMapped]
 public class ChangeLogDto
 {
+    public Guid? UserId { get; set; }
     public DateTime Timestamp { get; set; }
     public string Property { get; set; }
     public string OldValue { get; set; }

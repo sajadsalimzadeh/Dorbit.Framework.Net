@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Dorbit.Framework.Entities.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dorbit.Framework.Entities;

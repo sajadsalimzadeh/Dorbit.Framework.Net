@@ -14,7 +14,7 @@ public static class CommandExtensions
         var cliRunnerService = serviceProvider.GetService<CliRunnerService>();
         try
         {
-            await cliRunnerService.RunAsync(app);
+            await cliRunnerService.RunAsync();
         }
         catch
         {

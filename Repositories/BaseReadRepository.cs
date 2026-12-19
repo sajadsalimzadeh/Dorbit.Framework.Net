@@ -19,8 +19,6 @@ public class BaseReadRepository<TEntity, TKey>(IDbContext dbContext) : IReaderRe
 {
     public IDbContext DbContext => dbContext;
 
-    protected IServiceProvider ServiceProvider => dbContext.ServiceProvider;
-
     public virtual IQueryable<TEntity> Set(bool excludeDeleted = true)
     {
         return dbContext.DbSet<TEntity, TKey>(excludeDeleted);

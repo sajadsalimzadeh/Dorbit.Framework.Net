@@ -4,10 +4,13 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Dorbit.Framework.Contracts.Databases;
 using Dorbit.Framework.Database.Abstractions;
 using Dorbit.Framework.Entities.Abstractions;
 using Dorbit.Framework.Extensions;
 using Dorbit.Framework.Repositories.Abstractions;
+using EFCore.BulkExtensions;
+using Microsoft.EntityFrameworkCore.Query;
 
 namespace Dorbit.Framework.Repositories;
 
@@ -28,30 +31,9 @@ public class BaseWriteRepository<TEntity, TKey>(IDbContext dbContext) : BaseRead
         return await InsertAsync(entity, cancellationToken);
     }
 
-    public virtual Task BulkInsertAsync(Func<TEntity, bool> predicate, CancellationToken cancellationToken = default)
+    public virtual Task<TEntity> UpdateAsync(TEntity entity, DatabaseUpdateOptions<TEntity> databaseUpdateOptions = null, CancellationToken cancellationToken = default)
     {
-        var entities = Set().AsEnumerable().Where(predicate).ToList();
-        return BulkInsertAsync(entities, cancellationToken);
-    }
-
-    public virtual Task BulkInsertAsync(List<TEntity> entities, CancellationToken cancellationToken = default)
-    {
-        return _dbContext.BulkInsertEntityAsync<TEntity, TKey>(entities, cancellationToken);
-    }
-
-    public virtual Task<TEntity> UpdateAsync(TEntity entity, CancellationToken cancellationToken = default)
-    {
-        return _dbContext.UpdateEntityAsync<TEntity, TKey>(entity, cancellationToken);
-    }
-
-    public virtual Task BulkUpdateAsync(Func<TEntity, bool> predicate, CancellationToken cancellationToken = default)
-    {
-        return BulkUpdateAsync(Set().AsEnumerable().Where(predicate).ToList(), cancellationToken);
-    }
-
-    public virtual Task BulkUpdateAsync(List<TEntity> entities, CancellationToken cancellationToken = default)
-    {
-        return _dbContext.BulkUpdateEntityAsync<TEntity, TKey>(entities, cancellationToken);
+        return _dbContext.UpdateEntityAsync<TEntity, TKey>(entity, databaseUpdateOptions, cancellationToken);
     }
 
     public virtual Task<TEntity> DeleteAsync(TEntity entity, CancellationToken cancellationToken = default)
@@ -59,28 +41,43 @@ public class BaseWriteRepository<TEntity, TKey>(IDbContext dbContext) : BaseRead
         return _dbContext.DeleteEntityAsync<TEntity, TKey>(entity, cancellationToken);
     }
 
-    public virtual Task BulkDeleteAsync(Func<TEntity, bool> predicate, CancellationToken cancellationToken = default)
+    public virtual Task BulkInsertAsync(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default)
     {
-        var entities = Set().AsEnumerable().Where(predicate).ToList();
-        return BulkDeleteAsync(entities, cancellationToken);
+        return _dbContext.BulkInsertEntityAsync<TEntity, TKey>(entities, config, cancellationToken);
     }
 
-    public virtual Task BulkDeleteAsync(List<TEntity> entities, CancellationToken cancellationToken = default)
+    public virtual Task BulkUpdateAsync(Func<TEntity, bool> predicate, BulkConfig config = null, CancellationToken cancellationToken = default)
     {
-        return _dbContext.BulkDeleteEntityAsync<TEntity, TKey>(entities, cancellationToken);
+        return BulkUpdateAsync(Set().AsEnumerable().Where(predicate).ToList(), config, cancellationToken);
+    }
+
+    public virtual Task BulkUpdateAsync(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default)
+    {
+        return _dbContext.BulkUpdateEntityAsync<TEntity, TKey>(entities, config, cancellationToken);
+    }
+
+    public virtual Task BulkDeleteAsync(Func<TEntity, bool> predicate, BulkConfig config = null, CancellationToken cancellationToken = default)
+    {
+        var entities = Set().AsEnumerable().Where(predicate).ToList();
+        return BulkDeleteAsync(entities, config, cancellationToken);
+    }
+
+    public virtual Task BulkDeleteAsync(List<TEntity> entities, BulkConfig config = null, CancellationToken cancellationToken = default)
+    {
+        return _dbContext.BulkDeleteEntityAsync<TEntity, TKey>(entities, config, cancellationToken);
     }
 
     public virtual Task<TEntity> SaveAsync(TEntity entity, CancellationToken cancellationToken = default)
     {
         if (entity.Id is Guid guid)
         {
-            return guid != Guid.Empty ? UpdateAsync(entity, cancellationToken) : InsertAsync(entity, cancellationToken);
+            return guid != Guid.Empty ? UpdateAsync(entity, cancellationToken: cancellationToken) : InsertAsync(entity, cancellationToken);
         }
 
         if (entity.Id.GetType().IsNumeric())
         {
             var longValue = Convert.ToInt64(entity.Id);
-            return longValue > 0 ? UpdateAsync(entity, cancellationToken) : InsertAsync(entity, cancellationToken);
+            return longValue > 0 ? UpdateAsync(entity, cancellationToken: cancellationToken) : InsertAsync(entity, cancellationToken);
         }
 
         return InsertAsync(entity, cancellationToken);
@@ -97,7 +94,7 @@ public class BaseWriteRepository<TEntity, TKey>(IDbContext dbContext) : BaseRead
         var entity = await GetByIdAsync(id, cancellationToken);
         return await DeleteAsync(entity, cancellationToken);
     }
-    
+
     public async Task<TEntity> UpdateWithPatchObjectAsync<TPatch>(TKey key, TPatch patch, CancellationToken cancellationToken = default)
     {
         var entity = await GetByIdAsync(key, cancellationToken);
@@ -107,20 +104,20 @@ public class BaseWriteRepository<TEntity, TKey>(IDbContext dbContext) : BaseRead
     public async Task<TEntity> UpdateWithPatchObjectAsync<TPatch>(TEntity entity, TPatch patch, CancellationToken cancellationToken = default)
     {
         entity = entity.PatchObject(patch);
-        return await UpdateAsync(entity, cancellationToken);
+        return await UpdateAsync(entity, new DatabaseUpdateOptionsWithMask<TEntity>(typeof(TPatch)) { IsCompareWithOriginal = true }, cancellationToken: cancellationToken);
     }
 
     public async Task<TEntity> UpdateWithJsonAsync<TPatch>(TKey key, JsonElement patch, CancellationToken cancellationToken = default)
     {
         var entity = await GetByIdAsync(key, cancellationToken);
         entity = entity.PatchObjectWithJson<TEntity, TPatch>(patch);
-        return await UpdateAsync(entity, cancellationToken);
+        return await UpdateAsync(entity, new DatabaseUpdateOptionsWithMask<TEntity>(typeof(TPatch)) { IsCompareWithOriginal = true }, cancellationToken: cancellationToken);
     }
 
     public Task<TEntity> UpdateWithJsonAsync<TPatch>(TEntity entity, JsonElement patch, CancellationToken cancellationToken = default)
     {
         entity = entity.PatchObjectWithJson<TEntity, TPatch>(patch);
-        return UpdateAsync(entity, cancellationToken);
+        return UpdateAsync(entity, new DatabaseUpdateOptionsWithMask<TEntity>(typeof(TPatch)) { IsCompareWithOriginal = true }, cancellationToken: cancellationToken);
     }
 
     public async Task<TEntity> SaveAsync<TPatch>(TKey id, TPatch patch, CancellationToken cancellationToken = default) where TPatch : class

@@ -2,7 +2,7 @@
 
 namespace Dorbit.Framework.Entities.Abstractions;
 
-public interface IValidate
+public interface IEntityValidation
 {
     void Validate(ModelValidationException e);
 }

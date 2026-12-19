@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using Dorbit.Framework.Configs;
 using Dorbit.Framework.Configs.Abstractions;
 using Dorbit.Framework.Contracts.Cryptograpy;
@@ -14,7 +15,7 @@ public static class ConfigurationExtensions
         var connectionString = configuration.GetConnectionString(name);
         var connectionStringPasswords = configuration.GetSection($"ConnectionStringPasswords");
         var password = connectionStringPasswords.GetSection(name).Get<ProtectedProperty>();
-        return connectionString?.Replace("{password}", password.GetDecryptedValue(encryptionKey));
+        return connectionString?.Replace("{password}", password.GetDecryptedValue(encryptionKey, HashAlgorithmName.SHA1));
     }
 
     public static IConfig<T> GetConfig<T>(this IConfiguration configuration, string key) where T : class

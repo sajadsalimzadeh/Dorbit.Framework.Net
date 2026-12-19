@@ -16,7 +16,7 @@ using Serilog;
 
 namespace Dorbit.Framework.Services;
 
-[ServiceSingletone]
+[ServiceSingleton]
 public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions, ILogger logger)
 {
     private string _apiKey = configOpenAiOptions.Value?.ApiKey?.GetDecryptedValue();
@@ -26,7 +26,7 @@ public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions, ILogger l
         _apiKey = value;
     }
 
-    public async Task<string> ChatAsync(string message, string system = null)
+    public async Task<string> ChatAsync(string message, string system = null, OpenAiChatCompletionResponseFormat responseFormat = null)
     {
         if (string.IsNullOrWhiteSpace(_apiKey))
             throw new OperationException(FrameworkErrors.ApiKeyNotFound);
@@ -43,7 +43,8 @@ public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions, ILogger l
         return await CompleteAsync(new OpenAiChatCompletionRequest
         {
             Model = configOpenAiOptions.Value.Model,
-            Messages = messages
+            Messages = messages,
+            ResponseFormat = responseFormat
         });
     }
 

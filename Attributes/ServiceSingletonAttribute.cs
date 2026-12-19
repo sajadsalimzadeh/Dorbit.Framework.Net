@@ -2,9 +2,9 @@
 
 namespace Dorbit.Framework.Attributes;
 
-public class ServiceSingletoneAttribute : ServiceRegisterAttribute
+public class ServiceSingletonAttribute : ServiceRegisterAttribute
 {
-    public ServiceSingletoneAttribute()
+    public ServiceSingletonAttribute()
     {
         Lifetime = ServiceLifetime.Singleton;
     }

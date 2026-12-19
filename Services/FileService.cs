@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Dorbit.Framework.Attributes;
 using Dorbit.Framework.Configs;
 using Dorbit.Framework.Contracts.Attachments;
 using Dorbit.Framework.Contracts.Files;
+using Dorbit.Framework.Contracts.Identities;
 using Dorbit.Framework.Contracts.Results;
 using Dorbit.Framework.Entities;
 using Dorbit.Framework.Exceptions;
@@ -17,6 +19,7 @@ using Dorbit.Framework.Services.Abstractions;
 using Dorbit.Framework.Utils;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
@@ -28,7 +31,9 @@ public class FileService(
     IIdentityService identityService,
     IOptions<ConfigFile> configFileOptions,
     IHttpContextAccessor httpContextAccessor,
-    AttachmentRepository attachmentRepository)
+    AttachmentRepository attachmentRepository,
+    StorageRepository storageRepository
+    )
 {
     private static readonly HashSet<string> BlockedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -37,7 +42,7 @@ public class FileService(
         ".hta", ".vbs", ".wsf", ".scr", ".msi", ".com", ".jar", ".cshtml"
     };
 
-    private string GetFilePath(string filename, Attachment attachment)
+    private async Task<string> GetFilePathAsync(string filename, Attachment attachment)
     {
         if (string.IsNullOrWhiteSpace(filename))
             throw new OperationException(FrameworkErrors.FilePathIsInvalid);
@@ -49,11 +54,12 @@ public class FileService(
 
         var configFile = configFileOptions.Value;
         var basePath = Path.GetFullPath(configFile.BasePath);
-        if (attachment is not null && attachment.Drive.IsNotNullOrEmpty() && configFile.Drives is not null)
+        if (attachment is not null)
         {
-            if (configFile.Drives.TryGetValue(attachment.Drive, out var drive))
+            var storage = attachment.Storage ?? await storageRepository.Set().FirstOrDefaultAsync(x => x.Id == attachment.StorageId);
+            if (storage is not null)
             {
-                basePath = Path.Combine(basePath, attachment.Drive);
+                basePath = Path.Combine(basePath, storage.Name);
             }
         }
         Directory.CreateDirectory(basePath);
@@ -95,7 +101,7 @@ public class FileService(
         {
             var dto = new FileDto();
             dto.Attachment = await attachmentRepository.FirstOrDefaultAsync(x => x.Filename == filename);
-            var filePath = GetFilePath(filename, dto.Attachment);
+            var filePath = await GetFilePathAsync(filename, dto.Attachment);
             var fileInfo = new FileInfo(filePath);
             if (!File.Exists(filePath)) throw new FileNotFoundException();
             dto.LastModifyTime = fileInfo.LastWriteTime;
@@ -108,55 +114,52 @@ public class FileService(
         return fileDto;
     }
 
-    public async Task<string> UploadAsync([FromForm] AttachmentUploadRequest request)
+    public async Task<string> UploadAsync(IdentityDto identity, AttachmentUploadRequest request)
     {
-        var size = request.Stream.Length;
-        if (size > configFileOptions.Value.MaxSize)
+        var userId = identity.User.GetId();
+        var storages = await storageRepository.Set().Where(x => x.UserId == userId).ToListAsync();
+        var storage = storages.FirstOrDefault(x => x.Id == request.StorageId) ?? storages.FirstOrDefault();
+        if (storage is null)
         {
-            var hasAccess = false;
-            if (configFileOptions.Value.MaxSizeAccessibility is not null)
+            storage = new Storage()
             {
-                foreach (var access in configFileOptions.Value.MaxSizeAccessibility)
-                {
-                    if (identityService.Identity.HasAccess(access.Key) && size < access.Value)
-                    {
-                        hasAccess = true;
-                        break;
-                    }
-                }
-            }
-
-            if (!hasAccess)
-                throw new OperationException(FrameworkErrors.MaxSizeOverflow)
-                {
-                    Data =
-                    {
-                        { "MaxSize", configFileOptions.Value.MaxSize }
-                    }
-                };
+                UserId = userId,
+                Name = identity.User.GetUsername(),
+                Capacity = configFileOptions.Value.StorageCapacity,
+                MaxFileSize = configFileOptions.Value.StorageMaxFileSize,
+                MaxFileCount = configFileOptions.Value.StorageMaxFileCount,
+            };
+            await storageRepository.InsertAsync(storage);
         }
-
+        
         var ext = Path.GetExtension(request.Name);
         if (BlockedExtensions.Contains(ext))
             throw new OperationException(FrameworkErrors.FileTypeIsNotAllowed);
 
+        var fileSize = request.Stream.Length;
+        if(fileSize > storage.MaxFileSize)
+            throw new OperationException(FrameworkErrors.FileTooLargeToStoreInStorage);
+        
+        var usedSpace = attachmentRepository.Set().Where(x => x.StorageId == storage.Id).Sum(x => x.Size);
+        if ((usedSpace + fileSize) > storage.Capacity)
+            throw new OperationException(FrameworkErrors.YourStorageNotHaveEnoughSpace);
+        
+        var fileCount = attachmentRepository.Set().Count(x => x.StorageId == storage.Id);
+        if (fileCount + 1 > storage.MaxFileCount)
+            throw new OperationException(FrameworkErrors.YourStorageReachedMaximumFileCount);
+        
         var filename = Guid.NewGuid() + ext;
         var attachment = new Attachment()
         {
-            UserId = request.UserId,
-            Drive = request.Drive,
+            UserId = userId,
+            StorageId = storage.Id,
             Filename = filename,
-            Size = size,
+            Size = fileSize,
             Access = request.Access,
             IsPrivate = request.IsPrivate,
         };
         
-        if (configFileOptions.Value.Drives is not null && configFileOptions.Value.Drives.TryGetValue(request.Drive, out var drive))
-        {
-            attachment.Access = drive.Access;
-        }
-        
-        var filePath = GetFilePath(filename, attachment);
+        var filePath = await GetFilePathAsync(filename, attachment);
         using var ms = new MemoryStream();
         await request.Stream.CopyToAsync(ms);
         await File.WriteAllBytesAsync(filePath, ms.ToArray());

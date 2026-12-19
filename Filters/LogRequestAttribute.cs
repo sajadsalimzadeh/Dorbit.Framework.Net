@@ -16,18 +16,6 @@ namespace Dorbit.Framework.Filters;
 
 public class LogRequestAttribute : ActionFilterAttribute
 {
-    private string DirectoryName { get; }
-    private static ConfigLogRequest _config;
-
-    public LogRequestAttribute()
-    {
-    }
-
-    public LogRequestAttribute(string directoryName)
-    {
-        DirectoryName = directoryName;
-    }
-
     public override void OnActionExecuting(ActionExecutingContext context)
     {
         var logger = context.HttpContext.RequestServices.GetService<ILogger>();
@@ -40,27 +28,6 @@ public class LogRequestAttribute : ActionFilterAttribute
                 "Action Executing {@Method} {Controller} {Action} {@Arguments}",
                 method, actionDescriptor.ControllerName, actionDescriptor.ActionName, Redact(context.ActionArguments)
             );
-        }
-
-        if (DirectoryName is null) return;
-        
-        _config ??= context.HttpContext.RequestServices.GetService<IOptions<ConfigLogRequest>>().Value;
-        var loggerService = context.HttpContext.RequestServices.GetService<LoggerService>();
-        if (_config?.BasePath.IsNotNullOrEmpty() != true) return;
-        if (Directory.Exists(_config.BasePath)) Directory.CreateDirectory(_config.BasePath);
-        var dirPath = Path.Combine(_config.BasePath, DirectoryName);
-        if (Directory.Exists(dirPath)) Directory.CreateDirectory(dirPath);
-        
-        foreach (var argument in context.ActionArguments)
-        {
-            if (argument.Value is byte[] bytes)
-            {
-                loggerService.LogToFile(new LogFileRequest()
-                {
-                    Path = Path.Combine(dirPath, $"{DateTime.UtcNow:yyyy-MM-dd-HH-mm-ss-ffff}.txt"),
-                    Content = bytes
-                });
-            }
         }
     }
 

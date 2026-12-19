@@ -61,11 +61,10 @@ public class FilesController(FileService fileService, AttachmentRepository attac
     [HttpPost, Auth, AntiDos(AntiDosAttribute.DurationType.Minute, 10), DisableRequestSizeLimit]
     public Task<QueryResult<string>> UploadAsync([FromForm] AttachmentUploadRequest request)
     {
-        request.UserId = GetUserId();
         var file = Request.Form.Files[0];
         request.Name = file.FileName;
         request.Stream = file.OpenReadStream();
-        return fileService.UploadAsync(request).ToQueryResultAsync();
+        return fileService.UploadAsync(Identity, request).ToQueryResultAsync();
     }
 
     [HttpPost("Bulk"), Auth("File-Bulk"), AntiDos(AntiDosAttribute.DurationType.Minute, 1)]
@@ -78,9 +77,8 @@ public class FilesController(FileService fileService, AttachmentRepository attac
         {
             await using var entryStream = await entry.OpenAsync();
             using var reader = new StreamReader(stream);
-            await fileService.UploadAsync(new AttachmentUploadRequest()
+            await fileService.UploadAsync(Identity, new AttachmentUploadRequest()
             {
-                UserId = GetUserId(),
                 Name = entry.Name,
                 Stream = entryStream,
             });
@@ -93,7 +91,6 @@ public class FilesController(FileService fileService, AttachmentRepository attac
     public async Task<QueryResult<AttachmentFullDto>> PatchAsync([FromRoute] string filename, [FromBody] AttachmentUploadRequest request)
     {
         var attachment = await attachmentRepository.Set().FirstOrDefaultAsync(x => x.Filename == filename);
-        attachment.Drive = request.Drive;
         attachment.Name = request.Name;
         attachment.Description = request.Description;
         attachment.Access = request.Access;

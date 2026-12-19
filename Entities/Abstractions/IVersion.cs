@@ -1,5 +1,6 @@
 ﻿namespace Dorbit.Framework.Entities.Abstractions;
 
-public interface ICreationLogging : IEntity
+public interface IVersion
 {
+    long Version { get; set; }
 }

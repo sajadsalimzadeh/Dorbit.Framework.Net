@@ -29,4 +29,12 @@ public enum FrameworkErrors
     SettingNotFound,
     SettingKeyTypeNotFound,
     ApiKeyNotFound
+    NotRecortUpdated,
+    RecordVersionMissMatchToUpdate,
+    BulkUpdateNotSupportOnArchiveEntity,
+    BulkDeleteNotSupportOnSoftDeleteEntity,
+    YourStorageNotHaveEnoughSpace,
+    FileTooLargeToStoreInStorage,
+    YourStorageReachedMaximumFileCount,
+    SettingValueIsInvalid
 }

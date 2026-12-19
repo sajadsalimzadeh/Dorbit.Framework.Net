@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using Dorbit.Framework.Attributes;
 using Dorbit.Framework.Contracts.Abstractions;
@@ -14,6 +15,7 @@ using Dorbit.Framework.Entities.Abstractions;
 using Dorbit.Framework.Exceptions;
 using Dorbit.Framework.Extensions;
 using Dorbit.Framework.Repositories;
+using EFCore.BulkExtensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dorbit.Framework.Services;
@@ -22,126 +24,74 @@ namespace Dorbit.Framework.Services;
 public class SettingService(SettingRepository settingRepository)
 {
     private static readonly ConcurrentDictionary<string, Setting> Settings = new();
-    private static readonly ConcurrentDictionary<string, Type> SettingTypes = new();
 
-    public async Task InitAsync()
+    public async Task InitAsync(CancellationToken cancellationToken)
     {
-        var allSettings = await settingRepository.Set().ToListAsync();
+        var allSettings = await settingRepository.Set().ToListAsync(cancellationToken);
         foreach (var setting in allSettings)
         {
-            Settings[setting.Key] = setting;
-        }
-
-        var settingDtoType = typeof(ISettingDto);
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            var types = assembly.GetTypes().Where(x => x.IsClass && x.IsAssignableTo(settingDtoType)).ToList();
-            foreach (var settingType in types)
-            {
-                if (Activator.CreateInstance(settingType) is ISettingDto settingDto)
-                {
-                    SettingTypes.TryAdd(settingDto.GetKey(), settingType);
-                }
-            }
+            Settings[setting.Key.ToLower()] = setting;
         }
     }
 
-    public T Get<T>(T defaultValue = null) where T : class, ISettingDto
+    public Dictionary<string, object> GetAll(IdentityDto identity, List<string> keys)
     {
-        var instance = Activator.CreateInstance<T>();
-        return Get(instance.GetKey(), defaultValue ?? instance);
+        var dict = new Dictionary<string, object>();
+        foreach (var setting in Settings.Values)
+        {
+            if (!keys.Any(k => string.Equals(setting.Key, k, StringComparison.OrdinalIgnoreCase))) continue;
+            if (identity.HasAccess(setting.Access) && identity.HasAccess(setting.Access + "-Write") && identity.HasAccess(setting.Access + "-Save"))
+                continue;
+
+            dict.Add(setting.Key, setting.GetValue());
+        }
+
+        return dict;
     }
 
-    public T Get<T>(string key, T defaultValue) where T : class, ISettingDto
+    public object Get(string key, object defaultValue = null)
     {
-        var setting = Settings.GetValueOrDefault(key);
-        if (setting is not null) return setting.GetValue(defaultValue);
+        return Get<object>(key, defaultValue);
+    }
 
-        setting = new Setting(key, defaultValue);
-        try
-        {
-            settingRepository.InsertAsync(setting).Wait();
-        }
-        catch
-        {
-            // ignored
-        }
-
-        Settings[setting.Key] = setting;
-
+    public T Get<T>(string key, T defaultValue = default)
+    {
+        var setting = Settings.GetValueOrDefault(key.ToLower());
+        if (setting is null) throw new OperationException(FrameworkErrors.SettingNotFound);
         return setting.GetValue(defaultValue);
     }
 
-    public JsonElement? Get(string key)
+    public async Task SetAsync<T>(string key, T value)
     {
-        var setting = Settings.GetValueOrDefault(key);
-        if (setting is not null && setting.Value.IsNotNullOrEmpty()) return JsonSerializer.Deserialize<JsonElement>(setting.Value);
-        return null;
-    }
+        var setting = Settings.GetValueOrDefault(key.ToLower());
+        if (setting is null) throw new OperationException(FrameworkErrors.SettingNotFound);
 
-    public List<Setting> GetAll()
-    {
-        return Settings.Values.ToList();
-    }
-
-
-    public async Task SetAsync<T>(T value) where T : class, ISettingDto
-    {
-        Validate(value);
-        var key = value.GetKey();
-        var setting = await settingRepository.Set().FirstOrDefaultAsync(x => x.Key == key);
-        if (setting is null)
-        {
-            setting = new Setting(key, value);
-            await settingRepository.InsertAsync(setting);
-        }
-        else
-        {
-            setting.SetValue(value);
-            await settingRepository.UpdateAsync(setting);
-        }
-
+        setting.SetValue(value);
+        await settingRepository.UpdateAsync(setting);
         Settings[setting.Key] = setting;
     }
 
-    public async Task SaveAllAsync(IdentityDto identity, Dictionary<string, JsonElement> dict)
+    public async Task SaveAllAsync(IdentityDto identity, Dictionary<string, object> dict)
     {
-        var keys = dict.Keys;
-        var settings = await settingRepository.Set().Where(x => keys.Contains(x.Key)).ToListAsync();
-        var insertEntities = new List<Setting>();
+        var keys = dict.Keys.Select(x => x.ToLower());
+        var settings = await settingRepository.Set().Where(x => keys.Contains(x.Key.ToLower())).ToListAsync();
         var updateEntities = new List<Setting>();
         foreach (var keyValue in dict)
         {
-            var settingType = SettingTypes.GetValueOrDefault(keyValue.Key);
-            if(settingType is null) return;
-            
-            var settingDto = Activator.CreateInstance(settingType);
-            settingDto = settingDto.PatchObjectWithJson(keyValue.Value, settingType, settingType);
-            Validate(settingDto);
-            
             var setting = settings.FirstOrDefault(x => x.Key == keyValue.Key);
-            if (setting is not null)
-            {
-                setting.SetValue(settingDto);
-                updateEntities.Add(setting);
-            }
-            else
-            {
-                insertEntities.Add(setting = new Setting(keyValue.Key, settingDto));
-            }
+            if (setting is null) throw new OperationException(FrameworkErrors.SettingNotFound);
 
+            if (!identity.HasAccess(setting.Access) && !identity.HasAccess(setting.Access + "-Write") && !identity.HasAccess(setting.Access + "-Save") &&
+                !identity.HasAccess(setting.Access + "-Set")) continue;
+
+            setting.SetValue(keyValue.Value);
+            updateEntities.Add(setting);
             Settings[keyValue.Key] = setting;
         }
 
-        await settingRepository.BulkInsertAsync(insertEntities);
-        await settingRepository.BulkUpdateAsync(updateEntities);
-    }
-
-    private static void Validate(object value)
-    {
-        if (value is not IValidate validator) return;
-        var error = new ModelValidationException();
-        validator.Validate(error);
-        error.ThrowIfHasError();
+        await settingRepository.BulkUpdateAsync(updateEntities, new BulkConfig()
+        {
+            PropertiesToInclude = [nameof(Setting.Value)]
+        });
     }
 }

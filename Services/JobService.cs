@@ -15,7 +15,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace Dorbit.Framework.Services;
 
-[ServiceSingletone]
+[ServiceSingleton]
 public class JobService : BackgroundService, IJobHub
 {
     private readonly ConcurrentQueue<Job> _queue = new();
@@ -37,7 +37,7 @@ public class JobService : BackgroundService, IJobHub
         _hubManager = hubManager;
 
         _logger = logger;
-        _shutdown = CancellationTokenSource.CreateLinkedTokenSource(lifetime?.ApplicationStopping ?? App.StoppingToken);
+        _shutdown = CancellationTokenSource.CreateLinkedTokenSource(lifetime?.ApplicationStopping ?? Framework.StoppingToken);
         _shutdownToken = _shutdown.Token;
     }
 

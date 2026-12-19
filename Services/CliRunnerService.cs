@@ -17,13 +17,13 @@ public class CliRunnerService(IServiceProvider serviceProvider)
 {
     private readonly CancellationToken _cancellationToken = default;
 
-    public Task RunAsync(WebApplication app)
+    public Task RunAsync()
     {
         var commands = serviceProvider.GetServices<ICommand>();
-        return CreateMenus(app, commands.Where(x => x.IsRoot));
+        return CreateMenus(commands.Where(x => x.IsRoot));
     }
 
-    private Task CreateMenus(WebApplication app, IEnumerable<ICommand> commands, bool isRoot = true)
+    private Task CreateMenus(IEnumerable<ICommand> commands, bool isRoot = true)
     {
         var menu = new ConsoleMenu(Array.Empty<string>(), level: 0);
         foreach (var command in commands.OrderBy(x => x.Order))
@@ -46,14 +46,14 @@ public class CliRunnerService(IServiceProvider serviceProvider)
                 }
 
                 var subCommands = command.GetSubCommands(context).ToList();
-                if (subCommands.Count() > 0)
+                if (subCommands.Any())
                 {
-                    CreateMenus(app, subCommands, false).Wait();
+                    CreateMenus(subCommands, false).Wait(_cancellationToken);
                 }
 
                 try
                 {
-                    command.InvokeAsync(context).Wait();
+                    command.InvokeAsync(context).Wait(_cancellationToken);
                 }
                 catch (Exception ex)
                 {
@@ -64,11 +64,6 @@ public class CliRunnerService(IServiceProvider serviceProvider)
                 Console.ReadLine();
                 command.AfterEnterAsync(context).Wait();
             });
-        }
-
-        if (isRoot)
-        {
-            menu.Add("Run Webserver", () => app.Run());
         }
 
         menu.Add(isRoot ? "Exit" : "Back", (m) => m.CloseMenu());

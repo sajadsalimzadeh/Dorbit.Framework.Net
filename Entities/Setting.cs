@@ -4,21 +4,31 @@ using System.Reflection;
 using System.Text.Json;
 using Dorbit.Framework.Attributes;
 using Dorbit.Framework.Contracts.Abstractions;
+using Dorbit.Framework.Contracts.Settings;
+using Dorbit.Framework.Entities.Abstractions;
+using Dorbit.Framework.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dorbit.Framework.Entities;
 
-[Index(nameof(Key), IsUnique = true)]
+[Index(nameof(Key), nameof(ModuleId), IsUnique = true)]
 public class Setting : Entity
 {
-    [MaxLength(32), Required]
+    [MaxLength(128), Required]
     public string Key { get; set; }
+
+    public Guid ModuleId { get; set; }
+
+    [MaxLength(512), Required]
+    public string Type { get; set; }
+
+    public bool IsEncrypted { get; set; }
+
+    [MaxLength(128)]
+    public string Access { get; set; }
 
     [MaxLength(100 * 1024)]
     public string Value { get; set; }
-
-    [MaxLength(64)]
-    public string Access { get; set; }
 
     public Setting()
     {
@@ -34,11 +44,40 @@ public class Setting : Entity
         SetValue(value);
     }
 
-    public void SetValue(object value)
+    public Setting SetValue(object value)
     {
-        var authAttr = value.GetType().GetCustomAttribute<AuthSettingAttribute>();
-        Access = authAttr?.Access;
-        Value = JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
+        if (value is not null)
+        {
+            var exceptedType = System.Type.GetType(Type);
+            var valueType = value.GetType();
+            if (!valueType.IsAssignableTo(exceptedType))
+                throw new OperationException(FrameworkErrors.SettingValueIsInvalid)
+                {
+                    Data =
+                    {
+                        { "Key", Key },
+                        { "ExeptedType", exceptedType },
+                        { "ValueType", valueType },
+                    }
+                };
+            Value = JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
+        }
+        else Value = null;
+
+        return this;
+    }
+
+    public object GetValue(object defaultValue = null)
+    {
+        try
+        {
+            var type = System.Type.GetType(Type);
+            return (type is not null ? JsonSerializer.Deserialize(Value, type, JsonSerializerOptions.Web) : null);
+        }
+        catch (Exception)
+        {
+            return defaultValue;
+        }
     }
 
     public T GetValue<T>(T defaultValue = default)
