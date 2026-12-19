@@ -23,7 +23,7 @@ public class ReflectedRepository(object repository)
             x.Name == nameof(BaseWriteRepository<Entity>.UpdateAsync) &&
             x.GetParameters().FirstOrDefault()?.ParameterType.IsAssignableTo(typeof(IEntity)) == true
         );
-        await ((Task)methodInfo?.Invoke(repository, [entity, cancellationToken]))!;
+        await ((Task)methodInfo?.Invoke(repository, [entity, null, cancellationToken]))!;
     }
 
     public async Task InsertAsync(object entity, CancellationToken cancellationToken = default)
