@@ -2,7 +2,7 @@ using System;
 
 namespace Dorbit.Framework.Contracts.Settings;
 
-public class SettingDefinition(string key, Type type, object defaultValue = null, string access = null, bool isEncrypted = false)
+public abstract class SettingDefinition(string key, Type type, object defaultValue = null, string access = null, bool isEncrypted = false)
 {
     public string Key { get; set; } = key;
     public Type Type { get; set; } = type;

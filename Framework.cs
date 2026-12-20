@@ -367,7 +367,7 @@ public static class Framework
 
             foreach (var module in modules)
             {
-                var settingDefinitions = await module.GetAllSettingDefinitionAsync();
+                var settingDefinitions = module.GetAllSettingDefinition();
                 var settings = settingRepository.Set().Where(x => x.ModuleId == module.Id);
                 foreach (var settingDefinition in settingDefinitions)
                 {
