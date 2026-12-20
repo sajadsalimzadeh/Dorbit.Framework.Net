@@ -40,7 +40,7 @@ public class SettingService(SettingRepository settingRepository)
         foreach (var setting in Settings.Values)
         {
             if (!keys.Any(k => string.Equals(setting.Key, k, StringComparison.OrdinalIgnoreCase))) continue;
-            if (identity.HasAccess(setting.Access) && identity.HasAccess(setting.Access + "-Write") && identity.HasAccess(setting.Access + "-Save"))
+            if (!identity.HasAccess(setting.Access) && !identity.HasAccess(setting.Access + "-Save"))
                 continue;
 
             dict.Add(setting.Key, setting.GetValue());
@@ -71,7 +71,7 @@ public class SettingService(SettingRepository settingRepository)
         Settings[setting.Key] = setting;
     }
 
-    public async Task SaveAllAsync(IdentityDto identity, Dictionary<string, object> dict)
+    public async Task SaveAllAsync(IdentityDto identity, Dictionary<string, JsonElement> dict)
     {
         var keys = dict.Keys.Select(x => x.ToLower());
         var settings = await settingRepository.Set().Where(x => keys.Contains(x.Key.ToLower())).ToListAsync();
@@ -81,10 +81,9 @@ public class SettingService(SettingRepository settingRepository)
             var setting = settings.FirstOrDefault(x => x.Key == keyValue.Key);
             if (setting is null) throw new OperationException(FrameworkErrors.SettingNotFound);
 
-            if (!identity.HasAccess(setting.Access) && !identity.HasAccess(setting.Access + "-Write") && !identity.HasAccess(setting.Access + "-Save") &&
-                !identity.HasAccess(setting.Access + "-Set")) continue;
+            if (!identity.HasAccess(setting.Access) && !identity.HasAccess(setting.Access + "-View")) continue;
 
-            setting.SetValue(keyValue.Value);
+            setting.SetValue(keyValue.Value.ToObject());
             updateEntities.Add(setting);
             Settings[keyValue.Key] = setting;
         }

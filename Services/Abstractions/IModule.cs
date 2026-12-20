@@ -15,6 +15,6 @@ public interface IModule
     byte[] Encrypt(byte[] data);
     byte[] Decrypt(byte[] data);
 
-    Task<List<SettingDefinition>> GetAllSettingDefinitionAsync();
+    List<SettingDefinition> GetAllSettingDefinition();
     Task<List<string>> GetAllTranslationItemAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken = default);
 }

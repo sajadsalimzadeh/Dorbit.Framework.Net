@@ -23,7 +23,7 @@ public class SettingsController(SettingService settingService) : BaseController
     }
 
     [HttpPost, Auth]
-    public async Task<CommandResult> SaveAsync([FromBody] Dictionary<string, object> dict)
+    public async Task<CommandResult> SaveAsync([FromBody] Dictionary<string, JsonElement> dict)
     {
         await settingService.SaveAllAsync(Identity, dict);
         return Succeed();
