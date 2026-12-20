@@ -38,7 +38,11 @@ public static class JsonExtensions
 
     public static object ToObject(this JsonValue value)
     {
-        var element = value.GetValue<JsonElement>();
+        return value.GetValue<JsonElement>().ToObject();
+    }
+
+    public static object ToObject(this JsonElement element)
+    {
 
         switch (element.ValueKind)
         {
@@ -101,12 +105,6 @@ public static class JsonExtensions
 
                 return element.GetRawText();
             }
-
-            case JsonValueKind.Array:
-                return value.AsArray();
-
-            case JsonValueKind.Object:
-                return value.AsObject();
 
             default:
                 return element.GetRawText();
