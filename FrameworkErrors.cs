@@ -28,6 +28,7 @@ public enum FrameworkErrors
     ServiceResultNullOrEmpty,
     SettingNotFound,
     SettingKeyTypeNotFound,
+    ApiKeyNotFound,
     NotRecortUpdated,
     RecordVersionMissMatchToUpdate,
     BulkUpdateNotSupportOnArchiveEntity,

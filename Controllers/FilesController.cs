@@ -58,7 +58,7 @@ public class FilesController(FileService fileService, AttachmentRepository attac
         return attachmentRepository.GetByIdAsync(id).MapToAsync<Attachment, AttachmentFullDto>().ToQueryResultAsync();
     }
 
-    [HttpPost, Auth, AntiDos(AntiDosAttribute.DurationType.Minute, 10)]
+    [HttpPost, Auth, AntiDos(AntiDosAttribute.DurationType.Minute, 10), DisableRequestSizeLimit]
     public Task<QueryResult<string>> UploadAsync([FromForm] AttachmentUploadRequest request)
     {
         var file = Request.Form.Files[0];

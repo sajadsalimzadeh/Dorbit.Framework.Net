@@ -14,16 +14,17 @@ namespace Dorbit.Framework.Entities;
 [Index(nameof(Key), nameof(ModuleId), IsUnique = true)]
 public class Setting : Entity
 {
-    [MaxLength(32), Required]
+    [MaxLength(128), Required]
     public string Key { get; set; }
 
     public Guid ModuleId { get; set; }
 
-    public SettingType Type { get; set; }
+    [MaxLength(512), Required]
+    public string Type { get; set; }
 
     public bool IsEncrypted { get; set; }
 
-    [MaxLength(64)]
+    [MaxLength(128)]
     public string Access { get; set; }
 
     [MaxLength(100 * 1024)]
@@ -43,33 +44,19 @@ public class Setting : Entity
         SetValue(value);
     }
 
-    public Type GetValueType()
-    {
-        return Type switch
-        {
-            SettingType.String => typeof(string),
-            SettingType.Int => typeof(int),
-            SettingType.Boolean => typeof(bool),
-            SettingType.Float => typeof(float),
-            SettingType.Double => typeof(double),
-            SettingType.DateTime => typeof(DateTime),
-            _ => throw new ArgumentOutOfRangeException()
-        };
-    }
-
     public Setting SetValue(object value)
     {
         if (value is not null)
         {
-            var exeptedType = GetValueType();
+            var exceptedType = System.Type.GetType(Type);
             var valueType = value.GetType();
-            if (!valueType.IsAssignableTo(exeptedType))
+            if (!valueType.IsAssignableTo(exceptedType))
                 throw new OperationException(FrameworkErrors.SettingValueIsInvalid)
                 {
                     Data =
                     {
                         { "Key", Key },
-                        { "ExeptedType", exeptedType },
+                        { "ExeptedType", exceptedType },
                         { "ValueType", valueType },
                     }
                 };
@@ -84,7 +71,8 @@ public class Setting : Entity
     {
         try
         {
-            return JsonSerializer.Deserialize(Value, GetValueType(), JsonSerializerOptions.Web);
+            var type = System.Type.GetType(Type);
+            return (type is not null ? JsonSerializer.Deserialize(Value, type, JsonSerializerOptions.Web) : null);
         }
         catch (Exception)
         {

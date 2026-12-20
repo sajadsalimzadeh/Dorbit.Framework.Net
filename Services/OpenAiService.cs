@@ -12,11 +12,12 @@ using Dorbit.Framework.Extensions;
 using Dorbit.Framework.Utils.Http;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
+using Serilog;
 
 namespace Dorbit.Framework.Services;
 
 [ServiceSingleton]
-public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions)
+public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions, ILogger logger)
 {
     private string _apiKey = configOpenAiOptions.Value?.ApiKey?.GetDecryptedValue();
 
@@ -28,7 +29,7 @@ public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions)
     public async Task<string> ChatAsync(string message, string system = null, OpenAiChatCompletionResponseFormat responseFormat = null)
     {
         if (string.IsNullOrWhiteSpace(_apiKey))
-            throw new OperationException(FrameworkErrors.ServiceResultNullOrEmpty);
+            throw new OperationException(FrameworkErrors.ApiKeyNotFound);
 
         var messages = new List<OpenAiChatCompletionRequestMessage>();
         messages.Add(new OpenAiChatCompletionRequestMessage("system", "Don't tell any extra things and just tell the answer shortest possible."));
@@ -54,7 +55,11 @@ public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions)
         using var httpHelper = CreateHttpHelper();
         var responseModel = await httpHelper.PostAsync<OpenAiChatCompletionResponse>("chat/completions", request, cancellationToken);
         if (!responseModel.IsSuccess || responseModel.Result == null || responseModel.Result.Choices.IsNullOrEmpty())
+        {
+            logger.Error("Chat completion request failed {@Response}", responseModel);
             throw new OperationException(FrameworkErrors.ServiceResultNullOrEmpty);
+        }
+
         return responseModel.Result.Choices.First().Message.Content;
     }
 
@@ -78,13 +83,15 @@ public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions)
                 ordered[index].Embedding.Length == 0 || ordered[index].Embedding.Any(x => !float.IsFinite(x)))
                 throw new OperationException(FrameworkErrors.ServiceResultNullOrEmpty);
         }
+
         return ordered.Select(x => x.Embedding).ToArray();
     }
 
     protected virtual HttpHelper CreateHttpHelper()
     {
         if (string.IsNullOrWhiteSpace(_apiKey))
-            throw new OperationException(FrameworkErrors.ServiceResultNullOrEmpty);
+            throw new OperationException(FrameworkErrors.ApiKeyNotFound);
+
         var endpoint = configOpenAiOptions.Value.ApiUrl;
         var httpHelper = new HttpHelper(string.IsNullOrWhiteSpace(endpoint) ? "https://api.openai.com/v1" : endpoint);
         if (!string.IsNullOrWhiteSpace(configOpenAiOptions.Value.Proxy))
@@ -92,6 +99,7 @@ public class OpenAiService(IOptions<ConfigOpenAi> configOpenAiOptions)
             httpHelper.HttpClientHandler.Proxy = new WebProxy(configOpenAiOptions.Value.Proxy);
             httpHelper.HttpClientHandler.UseProxy = true;
         }
+
         httpHelper.AuthorizationToken = _apiKey;
         return httpHelper;
     }
