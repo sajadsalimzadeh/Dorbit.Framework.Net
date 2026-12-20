@@ -42,7 +42,7 @@ public class FileService(
         ".hta", ".vbs", ".wsf", ".scr", ".msi", ".com", ".jar", ".cshtml"
     };
 
-    private async Task<string> GetFilePathAsync(string filename, Attachment attachment)
+    public async Task<string> GetFilePathAsync(string filename, Attachment attachment = null)
     {
         if (string.IsNullOrWhiteSpace(filename))
             throw new OperationException(FrameworkErrors.FilePathIsInvalid);
@@ -54,6 +54,7 @@ public class FileService(
 
         var configFile = configFileOptions.Value;
         var basePath = Path.GetFullPath(configFile.BasePath);
+        attachment ??= await attachmentRepository.FirstOrDefaultAsync(x => x.Filename == filename);
         if (attachment is not null)
         {
             var storage = attachment.Storage ?? await storageRepository.Set().FirstOrDefaultAsync(x => x.Id == attachment.StorageId);
